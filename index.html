@@ -1227,7 +1227,7 @@ let baseIcon = (feature) => {
     return L.divIcon({
       className: 'divIcon level-marker',
       html: getIconHTML(feature),
-      ...LevelMarkers.layout(map, { lat, lng }),
+      ...LevelMarkers.layout(map, { lat, lng }, feature.properties.style),
     });
   }
   let size = 48;

@@ -30,6 +30,34 @@ test('star size follows fractional zoom and the current layer projection', () =>
   assert.ok(Math.abs(rescaled / initial - 2) < 1e-10);
 });
 
+test('SIXTEEN_POINTS stars are 50% larger and stay centered across zoom levels', () => {
+  const point = { lat: 74, lng: 80 };
+  for (const zoom of [0, 2.5, 4]) {
+    const map = projection(zoom, 6, 4);
+    const regular = LevelMarkers.layout(map, point);
+    const large = LevelMarkers.layout(map, point, 'SIXTEEN_POINTS');
+    const size = regular.iconSize[0] * 1.5;
+    assert.deepEqual(large.iconSize, [size, size]);
+    assert.deepEqual(large.iconAnchor, [size / 2, size / 2]);
+    assert.deepEqual(large.popupAnchor, [0, -size / 2]);
+    assert.deepEqual(large.tooltipAnchor, [0, -size / 2]);
+    const element = { style: {} };
+    const marker = {
+      feature: { properties: { style: 'SIXTEEN_POINTS' } },
+      options: { icon: { options: {} } },
+      getLatLng: () => point,
+      getElement: () => element,
+      isPopupOpen: () => false,
+    };
+    LevelMarkers.resize(marker, map);
+    assert.deepEqual(marker.options.icon.options, large);
+    assert.equal(element.style.width, `${size}px`);
+    assert.equal(element.style.height, `${size}px`);
+    assert.equal(Number.parseFloat(element.style.marginLeft), -size / 2);
+    assert.equal(Number.parseFloat(element.style.marginTop), -size / 2);
+  }
+});
+
 test('resizing preserves marker DOM, completion/visibility/selection state, and popup binding', () => {
   const classes = new Set(['level-marker', 'found', 'hidden', 'level-marker-selected']);
   const element = {
