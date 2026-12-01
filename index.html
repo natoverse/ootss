@@ -1252,8 +1252,8 @@ function getIconHTML(feature, size=48) {
   if (o.type === 'Level_Entry') {
     const gold = goldPuzzles.groupFor(o);
     const number = gold ? `<text class="level-marker-gold-number" x="12" y="12">${gold.number}</text>` : '';
-    const progress = goldPuzzles.progressFor(o, settings.markedItems);
-    const counter = progress ? `<span class="level-marker-gold-progress" aria-label="${progress.solved} of ${progress.total} associated puzzles complete">${progress.solved}/${progress.total}</span>` : '';
+    const progress = goldPuzzles.progressFor(o, settings.markedItems, getBaseLayer(feature));
+    const counter = progress ? `<span class="level-marker-gold-progress" aria-label="${progress.solved} of ${progress.total} associated puzzles complete on this map layer">${progress.solved}/${progress.total}</span>` : '';
     return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${number}</svg>${counter}<div class="marker-label">${label}</div>`;
   }
   return `<span class="icon-base icon-${size}" style="color:${bg}">${html}</span><div class="marker-label">${label}</div>`;
@@ -1808,9 +1808,9 @@ function markItems() {
       layer._icon?.classList[hidden ? 'add' : 'remove']('hidden');
       const counter = layer._icon?.querySelector('.level-marker-gold-progress');
       if (counter) {
-        const progress = goldPuzzles.progressFor(o, settings.markedItems);
+        const progress = goldPuzzles.progressFor(o, settings.markedItems, getBaseLayer(layer.feature));
         counter.textContent = `${progress.solved}/${progress.total}`;
-        counter.setAttribute('aria-label', `${progress.solved} of ${progress.total} associated puzzles complete`);
+        counter.setAttribute('aria-label', `${progress.solved} of ${progress.total} associated puzzles complete on this map layer`);
       }
       if (o?.type === 'Level_Entry' && layer.isPopupOpen()) {
         const solved = layer.getPopup().getElement()?.querySelector('.level-solved');
@@ -2588,7 +2588,7 @@ function drawMap() {
 
   layers = {};
   puzzleProgress = new PuzzleProgress.Index({ configs: config, features: allFeatures, layerForFeature: getBaseLayer, completionId: baseName });
-  goldPuzzles = new GoldPuzzles.Index(allFeatures, baseName);
+  goldPuzzles = new GoldPuzzles.Index(allFeatures, baseName, getBaseLayer);
 
   for (const name of Object.keys(config)) {
 

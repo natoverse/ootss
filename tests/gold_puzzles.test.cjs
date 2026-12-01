@@ -90,9 +90,38 @@ test('gold progress counts unique associated completions across floors, excludin
   assert.equal(index.progressFor(associated.properties, marked), null);
 });
 
+test('gold progress separates map layers and their solved counts and totals add up to the combined group', () => {
+  const gold = puzzle('gold-hp', 'HEROES|PROMESST', 'GOLD_HP');
+  const layerForFeature = feature => feature.properties.layer;
+  const features = [
+    gold,
+    puzzle('surface@one', 'HEROES|PROMESST'), puzzle('surface@two', 'HEROES|PROMESST'),
+    puzzle('downstairs', 'HEROES|PROMESST|DOWNSTAIRS'),
+    puzzle('downstairs-two', 'HEROES|PROMESST|DOWNSTAIRS'),
+    puzzle('upstairs', 'HEROES|PROMESST|UPSTAIRS'),
+    puzzle('regular', 'HEROES|PROMESST', undefined, null),
+  ];
+  for (const { properties } of features) {
+    properties.layer = properties.tower_flags.includes('DOWNSTAIRS') ? 'overworld_low'
+      : properties.tower_flags.includes('UPSTAIRS') ? 'overworld_high' : 'overworld';
+  }
+  const index = new Index(features, name => name.split('@')[0], layerForFeature);
+  const marked = { surface: true, downstairs: true, upstairs: true, regular: true, 'gold-hp': true };
+  const counts = ['overworld', 'overworld_low', 'overworld_high'].map(layer => index.progressFor(gold.properties, marked, layer));
+  assert.deepEqual(counts, [{ solved: 1, total: 1 }, { solved: 1, total: 2 }, { solved: 1, total: 1 }]);
+  assert.deepEqual(counts.reduce((sum, count) => ({ solved: sum.solved + count.solved, total: sum.total + count.total }), { solved: 0, total: 0 }),
+    index.progressFor(gold.properties, marked));
+  assert.deepEqual(index.progressFor(gold.properties, marked, 'intro'), { solved: 0, total: 0 });
+  delete marked.downstairs;
+  assert.deepEqual(index.progressFor(gold.properties, marked, 'overworld'), { solved: 1, total: 1 });
+  assert.deepEqual(index.progressFor(gold.properties, marked, 'overworld_low'), { solved: 0, total: 2 });
+});
+
 test('only gold stars render counters, and progress changes update existing counters without rebuilding markers', () => {
   const gold = puzzle('gold-hp', 'HEROES|PROMESST', 'GOLD_HP');
-  const associated = puzzle('alpha', 'HEROES|PROMESST|DOWNSTAIRS');
+  const associated = puzzle('alpha', 'HEROES|PROMESST');
+  const downstairs = puzzle('beta', 'HEROES|PROMESST|DOWNSTAIRS');
+  const layerForFeature = feature => feature.properties.tower_flags.includes('DOWNSTAIRS') ? 'overworld_low' : 'overworld';
   const settings = { markedItems: {} };
   const counter = { textContent: '', setAttribute(name, value) { this[name] = value; } };
   class Marker {
@@ -110,17 +139,20 @@ test('only gold stars render counters, and progress changes update existing coun
   const source = html.slice(html.indexOf('function getIconHTML('), html.indexOf('\nlet baseIcon ='))
     + html.slice(html.indexOf('function markItems()'), html.indexOf('\nfunction toggleFound('));
   const { render, update } = vm.runInNewContext(source + '\n({ render: getIconHTML, update: markItems });', {
-    LevelMarkers, goldPuzzles: new Index([gold, associated]), getBaseLayer: () => 'overworld', settings,
+    LevelMarkers, goldPuzzles: new Index([gold, associated, downstairs], name => name, layerForFeature), getBaseLayer: layerForFeature, settings,
     L: { Marker, LayerGroup: class {} }, map: { eachLayer: callback => callback(marker) },
     baseName: name => name || '', updateScreenCompletion() {}, gridAddressControl: null,
     refreshUnsolvedHighlights() {}, messageBoard: null,
   });
   assert.match(render(gold), /class="level-marker-gold-progress"[^>]*>0\/1<\/span>/);
   assert.doesNotMatch(render(associated), /level-marker-gold-progress/);
+  settings.markedItems.beta = true;
+  update();
+  assert.equal(counter.textContent, '0/1');
   settings.markedItems.alpha = true;
   update();
   assert.equal(counter.textContent, '1/1');
-  assert.equal(counter['aria-label'], '1 of 1 associated puzzles complete');
+  assert.equal(counter['aria-label'], '1 of 1 associated puzzles complete on this map layer');
   delete settings.markedItems.alpha;
   update();
   assert.equal(counter.textContent, '0/1');
