@@ -1216,7 +1216,7 @@ function getIconHTML(feature, size=48) {
   let html = options.html || `<i class="${options.class}" style="color:${fg}"><span class="icon-text">${title}</span></i>`;
 
   if (o.type === 'Level_Entry') {
-    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="12,1 13.91,7.38 19.78,4.22 16.62,10.09 23,12 16.62,13.91 19.78,19.78 13.91,16.62 12,23 10.09,16.62 4.22,19.78 7.38,13.91 1,12 7.38,10.09 4.22,4.22 10.09,7.38"/></svg><div class="marker-label">${label}</div>`;
+    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/></svg><div class="marker-label">${label}</div>`;
   }
   return `<span class="icon-base icon-${size}" style="color:${bg}">${html}</span><div class="marker-label">${label}</div>`;
 }
@@ -2428,7 +2428,7 @@ function initializeMapControls(mapControl, layerControl, searchControl) {
 
 function resizeMessageChits() {
   messageChitLayer?.eachLayer(marker => {
-    const size = Math.min(12, LevelMarkers.layout(map, marker.getLatLng()).iconSize[0] / .9 * .16);
+    const size = Math.min(12, LevelMarkers.cellSize(map, marker.getLatLng()) * .16);
     marker.options.icon.options.iconSize = [size, size];
     marker.options.icon.options.iconAnchor = [size / 2, size / 2];
     const icon = marker.getElement();

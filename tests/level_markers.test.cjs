@@ -11,10 +11,11 @@ function projection(zoom = 0, xScale = 4, yScale = xScale) {
   };
 }
 
-test('star icons fit inside one cell and anchor their center, not a pin tip', () => {
+test('regular stars are 10% larger and anchor their center, not a pin tip', () => {
   const layout = LevelMarkers.layout(projection(0, 6, 4), { lat: 74, lng: 80 });
   const size = layout.iconSize[0];
   assert.ok(size > 0 && size < 4);
+  assert.equal(size, 4 * 0.9 * 1.1);
   assert.deepEqual(layout.iconSize, [size, size]);
   assert.deepEqual(layout.iconAnchor, [size / 2, size / 2]);
   assert.deepEqual(layout.popupAnchor, [0, -size / 2]);
@@ -30,13 +31,13 @@ test('star size follows fractional zoom and the current layer projection', () =>
   assert.ok(Math.abs(rescaled / initial - 2) < 1e-10);
 });
 
-test('SIXTEEN_POINTS stars are 50% larger and stay centered across zoom levels', () => {
+test('SIXTEEN_POINTS stars grow another 25% and stay centered across zoom levels', () => {
   const point = { lat: 74, lng: 80 };
   for (const zoom of [0, 2.5, 4]) {
     const map = projection(zoom, 6, 4);
-    const regular = LevelMarkers.layout(map, point);
     const large = LevelMarkers.layout(map, point, 'SIXTEEN_POINTS');
-    const size = regular.iconSize[0] * 1.5;
+    const size = large.iconSize[0];
+    assert.ok(Math.abs(size / (4 * 2 ** zoom * 0.9 * 1.5) - 1.25) < 1e-10);
     assert.deepEqual(large.iconSize, [size, size]);
     assert.deepEqual(large.iconAnchor, [size / 2, size / 2]);
     assert.deepEqual(large.popupAnchor, [0, -size / 2]);
@@ -55,6 +56,20 @@ test('SIXTEEN_POINTS stars are 50% larger and stay centered across zoom levels',
     assert.equal(element.style.height, `${size}px`);
     assert.equal(Number.parseFloat(element.style.marginLeft), -size / 2);
     assert.equal(Number.parseFloat(element.style.marginTop), -size / 2);
+  }
+});
+
+test('star geometry has eight regular tips or sixteen SIXTEEN_POINTS tips', () => {
+  for (const [style, tips] of [[undefined, 8], ['SIXTEEN_POINTS', 16]]) {
+    const vertices = LevelMarkers.starPoints(style).split(' ').map(pair => pair.split(',').map(Number));
+    assert.equal(vertices.length, tips * 2);
+    const radii = vertices.map(([x, y]) => Math.hypot(x - 12, y - 12));
+    assert.equal(radii.filter((radius, index) => radius > radii[(index + radii.length - 1) % radii.length]
+      && radius > radii[(index + 1) % radii.length]).length, tips);
+    for (const [x, y] of vertices) {
+      assert.ok(x >= 1 && x <= 23 && y >= 1 && y <= 23);
+      assert.ok(vertices.some(([otherX, otherY]) => Math.abs(x + otherX - 24) < 1e-10 && Math.abs(y + otherY - 24) < 1e-10));
+    }
   }
 });
 

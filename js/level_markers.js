@@ -1,11 +1,25 @@
 const LevelMarkers = (() => {
-  function layout(map, latlng, style) {
+  function starPoints(style) {
+    const points = style === 'SIXTEEN_POINTS' ? 16 : 8;
+    return Array.from({ length: points * 2 }, (_, index) => {
+      const angle = Math.PI * index / points - Math.PI / 2;
+      const radius = index % 2 ? (points === 16 ? 8 : 5) : 11;
+      return `${(12 + Math.cos(angle) * radius).toFixed(2)},${(12 + Math.sin(angle) * radius).toFixed(2)}`;
+    }).join(' ');
+  }
+
+  function cellSize(map, latlng) {
     const center = map.project(latlng);
     const right = map.project({ lat: latlng.lat, lng: latlng.lng + 1 });
     const top = map.project({ lat: latlng.lat + 1, lng: latlng.lng });
     const width = Math.hypot(right.x - center.x, right.y - center.y);
     const height = Math.hypot(top.x - center.x, top.y - center.y);
-    const size = Math.min(width, height) * 0.9 * (style === 'SIXTEEN_POINTS' ? 1.5 : 1);
+    return Math.min(width, height);
+  }
+
+  function layout(map, latlng, style) {
+    const scale = style === 'SIXTEEN_POINTS' ? 1.5 * 1.25 : 1.1;
+    const size = cellSize(map, latlng) * 0.9 * scale;
     return {
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
@@ -29,7 +43,7 @@ const LevelMarkers = (() => {
     if (marker.isPopupOpen()) marker.getPopup().update();
   }
 
-  return { layout, resize };
+  return { starPoints, cellSize, layout, resize };
 })();
 
 if (typeof module !== 'undefined') module.exports = LevelMarkers;
