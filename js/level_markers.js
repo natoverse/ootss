@@ -18,7 +18,7 @@ const LevelMarkers = (() => {
   }
 
   function layout(map, latlng, style) {
-    const scale = style === 'SIXTEEN_POINTS' ? 1.5 * 1.25 : 1.1;
+    const scale = style === 'SIXTEEN_POINTS' ? 1.5 * 1.25 * 0.95 : 1.1;
     const size = cellSize(map, latlng) * 0.9 * scale;
     return {
       iconSize: [size, size],

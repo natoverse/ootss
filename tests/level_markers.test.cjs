@@ -31,13 +31,13 @@ test('star size follows fractional zoom and the current layer projection', () =>
   assert.ok(Math.abs(rescaled / initial - 2) < 1e-10);
 });
 
-test('SIXTEEN_POINTS stars grow another 25% and stay centered across zoom levels', () => {
+test('SIXTEEN_POINTS stars shrink 5% from their enlarged size and stay centered across zoom levels', () => {
   const point = { lat: 74, lng: 80 };
   for (const zoom of [0, 2.5, 4]) {
     const map = projection(zoom, 6, 4);
     const large = LevelMarkers.layout(map, point, 'SIXTEEN_POINTS');
     const size = large.iconSize[0];
-    assert.ok(Math.abs(size / (4 * 2 ** zoom * 0.9 * 1.5) - 1.25) < 1e-10);
+    assert.ok(Math.abs(size / (4 * 2 ** zoom * 0.9 * 1.5 * 1.25) - 0.95) < 1e-10);
     assert.deepEqual(large.iconSize, [size, size]);
     assert.deepEqual(large.iconAnchor, [size / 2, size / 2]);
     assert.deepEqual(large.popupAnchor, [0, -size / 2]);
