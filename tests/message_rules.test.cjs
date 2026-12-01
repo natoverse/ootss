@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
-test('Shared message rules bind authors, timestamps and cell summaries without exposing profiles', {
+test('Shared message and solver rules bind Google identities without exposing private settings', {
   skip: !process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST,
 }, async t => {
   function emulator(host) {
@@ -22,7 +22,7 @@ test('Shared message rules bind authors, timestamps and cell summaries without e
     const user = await signup.json();
     const update = await fetch(`${auth}/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-key`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: user.idToken, displayName: name, returnSecureToken: true }),
+      body: JSON.stringify({ idToken: user.idToken, displayName: name, photoUrl: 'https://lh3.googleusercontent.com/a/test-avatar', returnSecureToken: true }),
     });
     assert.equal(update.status, 200);
     const signin = await fetch(`${auth}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key`, {
@@ -33,7 +33,8 @@ test('Shared message rules bind authors, timestamps and cell summaries without e
     const session = await signin.json();
     const claims = JSON.parse(Buffer.from(session.idToken.split('.')[1], 'base64url').toString());
     assert.equal(claims.name, name, 'The emulator session must include the updated display name');
-    return { ...user, ...session, name };
+    assert.equal(claims.picture, 'https://lh3.googleusercontent.com/a/test-avatar');
+    return { ...user, ...session, name, photoURL: claims.picture };
   }
   const owner = await account('board-owner@example.test', 'Board Owner');
   const other = await account('board-other@example.test', 'Board Other');
@@ -114,5 +115,41 @@ test('Shared message rules bind authors, timestamps and cell summaries without e
         limit: 10000,
       },
     })).status, 200);
+  });
+  await t.test('solver profiles share only authenticated Google identities and owners control progress', async () => {
+    const path = `/puzzleSolvers/${owner.localId}`;
+    const profile = overrides => ({ fields: {
+      ...fields({ displayName: owner.name, photoURL: owner.photoURL }),
+      solved: { arrayValue: { values: [{ stringValue: 'puzzleA' }] } },
+      ...overrides,
+    } });
+    const save = await request(path, 'PATCH', owner, profile());
+    assert.equal(save.status, 200, await save.text());
+    assert.equal((await request(path, 'GET', other)).status, 200);
+    assert.equal((await request(path, 'GET', null)).status, 403);
+    assert.equal((await request(path, 'PATCH', null, profile())).status, 403);
+    assert.equal((await request(path, 'PATCH', other, profile())).status, 403);
+    assert.equal((await request(path, 'DELETE', other)).status, 403);
+    for (const override of [
+      fields({ displayName: other.name }), fields({ photoURL: 'https://evil.test/avatar' }),
+      fields({ extra: 'private' }), { solved: { stringValue: 'puzzleA' } },
+    ]) {
+      assert.equal((await request(path, 'PATCH', owner, profile(override))).status, 403);
+    }
+    const query = limit => ({ structuredQuery: {
+      from: [{ collectionId: 'puzzleSolvers' }],
+      where: { fieldFilter: { field: { fieldPath: 'solved' }, op: 'ARRAY_CONTAINS', value: { stringValue: 'puzzleA' } } },
+      ...(limit ? { limit } : {}),
+    } });
+    const response = await request(':runQuery', 'POST', other, query(10000));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).filter(row => row.document).length, 1);
+    assert.equal((await request(':runQuery', 'POST', null, query(10000))).status, 403);
+    assert.equal((await request(':runQuery', 'POST', other, query(10001))).status, 403);
+    assert.equal((await request(':runQuery', 'POST', other, query())).status, 403);
+    assert.equal((await request(path, 'PATCH', owner, profile({ solved: { arrayValue: {} } }))).status, 200);
+    const cleared = await request(':runQuery', 'POST', other, query(10000));
+    assert.equal((await cleared.json()).filter(row => row.document).length, 0);
+    assert.equal((await request(path, 'DELETE', owner)).status, 200);
   });
 });

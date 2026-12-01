@@ -23,6 +23,7 @@
 <script src="js/grid_coordinates.js"></script>
 <script src="js/fog_of_war.js"></script>
 <script src="js/puzzle_progress.js"></script>
+<script src="js/solver_avatars.js"></script>
 <script src="js/message_board.js"></script>
 <script src="js/level_markers.js"></script>
 <script src="js/firebase_config.js"></script>
@@ -37,6 +38,11 @@
 
 
 <style>
+.puzzle-solvers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+.puzzle-solvers > [role="status"] { flex-basis: 100%; }
+.solver-avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #555; color: #fff; font-size: 12px; }
+.solver-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
 #hoverPreview {
   position: fixed;
   z-index: 9998;
@@ -1981,7 +1987,7 @@ function openPopup(e) {
     let cid = baseName(o.name);
     content = content
     + `<p><input type=checkbox class="level-solved" id="${cid}" onclick=toggleFound("${cid}")${settings.markedItems[cid]==true?' checked':''}>`
-    + `<label for="${cid}">Solved</label>`;
+    + `<label for="${cid}">Solved</label></p><div class="puzzle-solvers" aria-label="Puzzle solvers"></div>`;
   }
 
   const cellAddress = GridCoordinates.address(config[getBaseLayer(feature)], marker.getLatLng());
@@ -2815,10 +2821,16 @@ function drawMap() {
 
       marker.on('popupopen', () => {
         currentOpenMarker = marker;
-        if (o.type === 'Level_Entry') marker.getElement()?.classList.add('level-marker-selected');
+        if (o.type === 'Level_Entry') {
+          marker.getElement()?.classList.add('level-marker-selected');
+          marker.stopSolvers?.();
+          marker.stopSolvers = SolverAvatars.mount(marker.getPopup().getElement().querySelector('.puzzle-solvers'), settingsAccount, baseName(o.name));
+        }
       })
 
       marker.on('popupclose', () => {
+        marker.stopSolvers?.();
+        marker.stopSolvers = null;
         currentOpenMarker = null;
         if (o.type === 'Level_Entry') marker.getElement()?.classList.remove('level-marker-selected');
         if (location.hash.length > 1) 

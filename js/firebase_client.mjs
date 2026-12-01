@@ -1,4 +1,5 @@
 import { createMessageClient } from './message_client.mjs';
+import { createSolverClient } from './solver_client.mjs';
 
 export async function createFirebaseClient(config, decodeSettings) {
   const [appSdk, authSdk, firestoreSdk] = await Promise.all([
@@ -22,9 +23,11 @@ export async function createFirebaseClient(config, decodeSettings) {
     }),
   });
   const settingsDocument = uid => firestoreSdk.doc(db, 'users', uid, 'settings', 'ootss');
+  const solvers = createSolverClient(db, auth, firestoreSdk, decodeSettings);
 
   return {
     messages: createMessageClient(db, auth, firestoreSdk),
+    solvers,
     observeAuth: (callback, onError) => authSdk.onAuthStateChanged(auth, callback, onError),
     signIn: () => authSdk.signInWithPopup(auth, provider),
     signOut: () => authSdk.signOut(auth),
@@ -34,11 +37,8 @@ export async function createFirebaseClient(config, decodeSettings) {
         if (snapshot.metadata.fromCache) throw new Error('No cached cloud settings are available. Connect to the internet and retry.');
         return null;
       }
-      return decodeSettings(snapshot.data().values);
+      return solvers.restore(uid, decodeSettings(snapshot.data().values));
     },
-    write: (uid, values) => firestoreSdk.setDoc(settingsDocument(uid), {
-      values,
-      updatedAt: firestoreSdk.serverTimestamp(),
-    }),
+    write: (uid, values) => solvers.writeSettings(uid, values),
   };
 }

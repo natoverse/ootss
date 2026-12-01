@@ -157,7 +157,7 @@ const SettingsAccount = (() => {
           if (generation !== this.generation) return;
           const uid = user.uid;
           this.sync = new SettingsStorage.Sync({
-            initial: data,
+            initial: null,
             write: values => this.client.write(uid, values),
             onStatus: () => {
               const error = this.sync.status().error;
@@ -165,6 +165,7 @@ const SettingsAccount = (() => {
               this.render();
             },
           });
+          this.sync.save(data || {});
         } else {
           const saved = localStorage.getItem(this.key);
           data = saved ? SettingsStorage.validate(JSON.parse(saved)) : {};

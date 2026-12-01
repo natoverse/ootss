@@ -97,3 +97,19 @@ test('a cloud profile never reads guest data and queued writes retain the origin
   assert.equal(f.reloads(), 1);
   assert.deepEqual(writes, [{ uid: 'cloud-a', values: { markedItems: '{"changed":true}' } }]);
 });
+
+test('restoring existing cloud progress queues a tracked save to publish its solver profile', async () => {
+  const f = fixture({});
+  const writes = [];
+  f.account.started = false;
+  f.account.sync = null;
+  f.account.client = {
+    read: async () => ({ markedItems: { previouslySolved: true } }),
+    write: async (uid, values) => writes.push({ uid, values }),
+  };
+  await f.account.connect({ uid: 'cloud-a' });
+  assert.equal(f.account.sync.status().dirty, true);
+  await f.account.sync.flush();
+  assert.deepEqual(writes, [{ uid: 'cloud-a', values: { markedItems: '{"previouslySolved":true}' } }]);
+  assert.equal(f.account.sync.status().dirty, false);
+});

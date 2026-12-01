@@ -133,6 +133,21 @@ rules. If the latest feed reports a missing index, create the index above or use
 the Firebase Console link in the error. Cell discussions and general chat use
 ordinary collection indexes; the latest feed requires collection-group scope.
 
+## Puzzle solver avatars
+
+Publish the updated `firestore.rules` before deploying solver avatars. Signed-in
+players see Google avatars in puzzle details, with full Google display names on
+hover. Missing or unavailable photos use initials. Guests must sign in to view
+solvers.
+
+The app publishes each signed-in player's display name, Google photo URL, and
+solved IDs to `/puzzleSolvers/{uid}`. These are shared with other signed-in
+players; email, fog state, and other settings remain private. Existing progress
+is published when that player next opens the updated app while signed in.
+Solving, unchecking, importing, or resetting progress updates the shared list
+atomically with the private save. Solver lists update while a popup is open.
+This uses Firestore's default array index; no composite index is needed.
+
 ## Optional: Google Cloud Console API checks
 
 **This optional section uses Google Cloud Console rather than Firebase
