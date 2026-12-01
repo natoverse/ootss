@@ -56,6 +56,7 @@ test('puzzle icons place matching group numbers inside their stars without numbe
   const source = html.slice(html.indexOf('function getIconHTML('), html.indexOf('\nlet baseIcon ='));
   const render = vm.runInNewContext(source + '\ngetIconHTML;', {
     LevelMarkers, goldPuzzles: new Index([gold]), getBaseLayer: () => 'overworld',
+    settings: { markedItems: {} },
   });
   for (const feature of [gold, puzzle('associated', 'PROMESST|HEROES|DOWNSTAIRS')]) {
     assert.match(render(feature), /<svg[^>]*>.*<text class="level-marker-gold-number" x="12" y="12">1<\/text><\/svg>/);
@@ -63,4 +64,64 @@ test('puzzle icons place matching group numbers inside their stars without numbe
   for (const feature of [puzzle('single', 'HEROES'), puzzle('regular', 'HEROES|PROMESST', undefined, null)]) {
     assert.doesNotMatch(render(feature), /level-marker-gold-number/);
   }
+});
+
+test('gold progress counts unique associated completions across floors, excluding the gold itself and unrelated puzzles', () => {
+  const gold = puzzle('gold-hp', 'HEROES|PROMESST', 'GOLD_HP');
+  const associated = puzzle('alpha@downstairs', 'PROMESST|HEROES|DOWNSTAIRS');
+  const otherGold = puzzle('gold-hm', 'HEROES|MIRRORS', 'GOLD_HM');
+  const index = new Index([
+    gold, otherGold, associated,
+    puzzle('alpha@upstairs', 'HEROES|PROMESST|UPSTAIRS'),
+    puzzle('beta', 'HEROES|PROMESST|UPSTAIRS'),
+    puzzle('other-group', 'HEROES|MIRRORS'),
+    puzzle('regular', 'HEROES|PROMESST', undefined, null),
+    puzzle('single', 'HEROES'),
+  ], name => name.split('@')[0]);
+  const marked = { 'gold-hp': true, 'other-group': true, regular: true, single: true, beta: false };
+  assert.deepEqual(index.progressFor(gold.properties, marked), { solved: 0, total: 2 });
+  marked.alpha = true;
+  assert.deepEqual(index.progressFor(gold.properties, marked), { solved: 1, total: 2 });
+  marked.beta = true;
+  assert.deepEqual(index.progressFor(gold.properties, marked), { solved: 2, total: 2 });
+  delete marked.alpha;
+  assert.deepEqual(index.progressFor(gold.properties, marked), { solved: 1, total: 2 });
+  assert.deepEqual(index.progressFor(otherGold.properties, marked), { solved: 1, total: 1 });
+  assert.equal(index.progressFor(associated.properties, marked), null);
+});
+
+test('only gold stars render counters, and progress changes update existing counters without rebuilding markers', () => {
+  const gold = puzzle('gold-hp', 'HEROES|PROMESST', 'GOLD_HP');
+  const associated = puzzle('alpha', 'HEROES|PROMESST|DOWNSTAIRS');
+  const settings = { markedItems: {} };
+  const counter = { textContent: '', setAttribute(name, value) { this[name] = value; } };
+  class Marker {
+    constructor() {
+      this.feature = gold;
+      this._icon = {
+        classList: { add() {}, remove() {} },
+        querySelector: selector => selector === '.level-marker-gold-progress' ? counter : null,
+      };
+    }
+    isPopupOpen() { return false; }
+  }
+  const marker = new Marker();
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const source = html.slice(html.indexOf('function getIconHTML('), html.indexOf('\nlet baseIcon ='))
+    + html.slice(html.indexOf('function markItems()'), html.indexOf('\nfunction toggleFound('));
+  const { render, update } = vm.runInNewContext(source + '\n({ render: getIconHTML, update: markItems });', {
+    LevelMarkers, goldPuzzles: new Index([gold, associated]), getBaseLayer: () => 'overworld', settings,
+    L: { Marker, LayerGroup: class {} }, map: { eachLayer: callback => callback(marker) },
+    baseName: name => name || '', updateScreenCompletion() {}, gridAddressControl: null,
+    refreshUnsolvedHighlights() {}, messageBoard: null,
+  });
+  assert.match(render(gold), /class="level-marker-gold-progress"[^>]*>0\/1<\/span>/);
+  assert.doesNotMatch(render(associated), /level-marker-gold-progress/);
+  settings.markedItems.alpha = true;
+  update();
+  assert.equal(counter.textContent, '1/1');
+  assert.equal(counter['aria-label'], '1 of 1 associated puzzles complete');
+  delete settings.markedItems.alpha;
+  update();
+  assert.equal(counter.textContent, '0/1');
 });

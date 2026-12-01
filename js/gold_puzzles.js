@@ -9,8 +9,9 @@ const GoldPuzzles = (() => {
   }
 
   class Index {
-    constructor(features) {
+    constructor(features, completionId = name => name) {
       this.groups = new Map();
+      this.members = new Map();
       const golds = features.map(feature => feature.properties)
         .filter(properties => properties.type === 'Level_Entry' && properties.achievement?.startsWith('GOLD_'))
         .sort((a, b) => a.achievement.localeCompare(b.achievement));
@@ -18,12 +19,26 @@ const GoldPuzzles = (() => {
         const key = pair(properties.tower_flags);
         if (!key || this.groups.has(key)) throw new Error('Gold puzzles must have unique two-discipline tower flags.');
         this.groups.set(key, { number: index + 1, name: properties.name });
+        this.members.set(index + 1, new Set());
       });
+      for (const { properties } of features) {
+        const group = this.groupFor(properties);
+        if (group && !properties.achievement?.startsWith('GOLD_')) {
+          this.members.get(group.number).add(completionId(properties.name));
+        }
+      }
     }
 
     groupFor(properties) {
       if (properties.type !== 'Level_Entry' || properties.style !== 'SIXTEEN_POINTS') return null;
       return this.groups.get(pair(properties.tower_flags)) || null;
+    }
+
+    progressFor(properties, markedItems) {
+      const group = this.groupFor(properties);
+      if (!group || !properties.achievement?.startsWith('GOLD_')) return null;
+      const ids = this.members.get(group.number);
+      return { solved: [...ids].filter(id => markedItems[id] === true).length, total: ids.size };
     }
   }
 

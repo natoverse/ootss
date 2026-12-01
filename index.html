@@ -311,8 +311,24 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
   dominant-baseline: central;
 }
 
-.show-gold-numbers .level-marker-gold-number {
+.show-gold-numbers .level-marker-gold-number,
+.show-gold-numbers .level-marker-gold-progress {
   display: block;
+}
+
+.level-marker-gold-progress {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #fff;
+  color: #17212b;
+  font: bold 11px/1.2 sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .hidden {
@@ -1236,7 +1252,9 @@ function getIconHTML(feature, size=48) {
   if (o.type === 'Level_Entry') {
     const gold = goldPuzzles.groupFor(o);
     const number = gold ? `<text class="level-marker-gold-number" x="12" y="12">${gold.number}</text>` : '';
-    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${number}</svg><div class="marker-label">${label}</div>`;
+    const progress = goldPuzzles.progressFor(o, settings.markedItems);
+    const counter = progress ? `<span class="level-marker-gold-progress" aria-label="${progress.solved} of ${progress.total} associated puzzles complete">${progress.solved}/${progress.total}</span>` : '';
+    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${number}</svg>${counter}<div class="marker-label">${label}</div>`;
   }
   return `<span class="icon-base icon-${size}" style="color:${bg}">${html}</span><div class="marker-label">${label}</div>`;
 }
@@ -1788,6 +1806,12 @@ function markItems() {
       let hidden = found && settings.hideFound;
 
       layer._icon?.classList[hidden ? 'add' : 'remove']('hidden');
+      const counter = layer._icon?.querySelector('.level-marker-gold-progress');
+      if (counter) {
+        const progress = goldPuzzles.progressFor(o, settings.markedItems);
+        counter.textContent = `${progress.solved}/${progress.total}`;
+        counter.setAttribute('aria-label', `${progress.solved} of ${progress.total} associated puzzles complete`);
+      }
       if (o?.type === 'Level_Entry' && layer.isPopupOpen()) {
         const solved = layer.getPopup().getElement()?.querySelector('.level-solved');
         if (solved) solved.checked = found;
@@ -2564,7 +2588,7 @@ function drawMap() {
 
   layers = {};
   puzzleProgress = new PuzzleProgress.Index({ configs: config, features: allFeatures, layerForFeature: getBaseLayer, completionId: baseName });
-  goldPuzzles = new GoldPuzzles.Index(allFeatures);
+  goldPuzzles = new GoldPuzzles.Index(allFeatures, baseName);
 
   for (const name of Object.keys(config)) {
 
