@@ -9,5 +9,8 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "notebooks", "fieldPath": "values", "indexes": [] },
+    { "collectionGroup": "notebookImages", "fieldPath": "dataUrl", "indexes": [] }
+  ]
 }

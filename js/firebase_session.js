@@ -8,12 +8,13 @@ const SettingsAccount = (() => {
   }
 
   class Account {
-    constructor({ key, config, onReady, getSettings, exportSettings }) {
+    constructor({ key, config, onReady, getSettings, exportSettings, beforeSignOut = async () => {} }) {
       this.key = key;
       this.config = config;
       this.onReady = onReady;
       this.getSettings = getSettings;
       this.exportSettings = exportSettings;
+      this.beforeSignOut = beforeSignOut;
       this.client = null;
       this.sync = null;
       this.user = null;
@@ -143,7 +144,13 @@ const SettingsAccount = (() => {
       if (this.started) {
         if ((user?.uid || null) !== (this.user?.uid || null)) {
           this.showNotice('Switching between guest and Google-account settings...');
-          location.reload();
+          try {
+            await timeout(this.beforeSignOut(), 'Notebook changes are still pending. Keep this page open until they save before switching accounts.');
+            if (generation === this.generation) location.reload();
+          } catch (error) {
+            this.report(error);
+            this.showNotice(`Account switch paused: ${this.error}`, true);
+          }
         }
         return;
       }
@@ -204,6 +211,7 @@ const SettingsAccount = (() => {
       try {
         if (this.sync) await timeout(this.sync.flush(), 'Changes have not synced yet. Stay signed in, reconnect, and retry. You can export a settings backup.');
         if (this.client.messages) await timeout(this.client.messages.flush(), 'Messages have not synced yet. Reconnect before signing out.');
+        await timeout(this.beforeSignOut(), 'Notebook changes have not saved yet. Keep this page open, reconnect, and retry.');
         await this.client.signOut();
       } catch (error) {
         this.report(error);

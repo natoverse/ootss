@@ -55,6 +55,30 @@ test('cloud replacement reloads exactly once after its write is acknowledged', a
   assert.deepEqual(writes, [{ markedItems: '{"imported":true}' }]);
 });
 
+test('sign-out waits for private notebook saves and refuses to discard a failed draft', async () => {
+  const f = fixture({});
+  const events = [];
+  f.account.client = { signOut: async () => events.push('sign-out') };
+  f.account.beforeSignOut = async () => { events.push('notebook'); throw new Error('notebook-permission-denied'); };
+  await f.account.signOut();
+  assert.deepEqual(events, ['notebook']);
+  assert.match(f.account.error, /notebook-permission-denied/);
+  f.account.beforeSignOut = async () => events.push('saved-notebook');
+  await f.account.signOut();
+  assert.deepEqual(events, ['notebook', 'saved-notebook', 'sign-out']);
+});
+
+test('switching accounts preserves notebook drafts until their save succeeds', async () => {
+  const f = fixture({});
+  f.account.beforeSignOut = async () => { throw new Error('notebook-still-pending'); };
+  await f.account.connect({ uid: 'cloud-b' });
+  assert.equal(f.reloads(), 0);
+  assert.match(f.elements.get('account-message').textContent, /Account switch paused: .*notebook-still-pending/);
+  f.account.beforeSignOut = async () => {};
+  await f.account.connect({ uid: 'cloud-b' });
+  assert.equal(f.reloads(), 1);
+});
+
 test('importing unchanged cloud settings still reloads without another write', async () => {
   const writes = [];
   const f = fixture({ fogOfWar: true }, undefined, async values => writes.push(values));

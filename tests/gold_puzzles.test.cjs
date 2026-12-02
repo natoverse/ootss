@@ -142,7 +142,8 @@ test('only gold stars render counters, and progress changes update existing coun
     LevelMarkers, goldPuzzles: new Index([gold, associated, downstairs], name => name, layerForFeature), getBaseLayer: layerForFeature, settings,
     L: { Marker, LayerGroup: class {} }, map: { eachLayer: callback => callback(marker) },
     baseName: name => name || '', updateScreenCompletion() {}, gridAddressControl: null,
-    refreshUnsolvedHighlights() {}, messageBoard: null,
+    refreshUnsolvedHighlights() {}, messageBoard: null, puzzleNotebook: null,
+    document: { querySelectorAll: () => [] },
   });
   assert.match(render(gold), /class="level-marker-gold-progress"[^>]*>0\/1<\/span>/);
   assert.doesNotMatch(render(associated), /level-marker-gold-progress/);

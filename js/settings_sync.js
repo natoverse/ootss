@@ -3,7 +3,7 @@ const SettingsStorage = (() => {
 
   function validate(settings) {
     if (!isRecord(settings)) throw new Error('Settings must be a JSON object.');
-    for (const key of ['activeLayers', 'markedItems', 'revealedScreens']) {
+    for (const key of ['activeLayers', 'markedItems', 'workingItems', 'revealedScreens']) {
       if (settings[key] == null) continue;
       if (!isRecord(settings[key]) || Object.values(settings[key]).some(value => typeof value !== 'boolean')) {
         throw new Error(`${key} must contain boolean settings.`);

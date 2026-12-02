@@ -148,6 +148,38 @@ Solving, unchecking, importing, or resetting progress updates the shared list
 atomically with the private save. Solver lists update while a popup is open.
 This uses Firestore's default array index; no composite index is needed.
 
+## Private puzzle notebooks
+
+Publish the current `firestore.rules` before deploying notebooks. Notes, gallery
+descriptors, and drawing lines use `/users/{uid}/notebooks/{encodedPuzzleId}`.
+Personal images use separate `notebookImages/{imageId}` documents beneath that
+notebook. Only that account can read or change either document type; neither is
+published with solver profiles or discussions. Guest notebooks use this browser's
+IndexedDB, separately from signed-in notebooks, with no automatic import.
+
+Images are resized to at most 2048 pixels per side and compressed to at most
+600 KiB before base64 encoding. Each puzzle allows 40 personal images and 20,000
+note characters. Lines are saved separately from image bytes; duplicating an
+image flattens its current lines into a new image. Only the selected personal
+image is downloaded when needed. The bundled screenshot is never uploaded.
+
+Apply the single-field indexing exemptions in `firestore.indexes.json`: disable
+indexes for the `values` map in collection group `notebooks` and for `dataUrl`
+in collection group `notebookImages`. Use **Firestore Database > Indexes >
+Single field > Add exemption**, including subfields for the map. These payloads
+are retrieved by document ID and must not be indexed. Preserve the existing
+shared-message composite index. GitHub Actions validates but does not publish
+these rules or exemptions.
+
+No Firebase Storage bucket, new credentials, or billing upgrade is needed.
+Images still consume the existing project's shared Firestore allowance: the
+free tier currently provides 1 GiB stored data, 50,000 reads/day, 20,000
+writes/day, 20,000 deletes/day, and 10 GiB/month outbound transfer. These are
+project-wide quotas, not unlimited free image hosting; check
+[Firestore quotas](https://firebase.google.com/docs/firestore/quotas) and usage
+before increasing gallery limits. Notebook errors retain drafts and offer retry;
+keep the page open until saves finish. Sign-out waits for pending saves.
+
 ## Optional: Google Cloud Console API checks
 
 **This optional section uses Google Cloud Console rather than Firebase

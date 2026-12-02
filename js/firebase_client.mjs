@@ -1,5 +1,6 @@
 import { createMessageClient } from './message_client.mjs';
 import { createSolverClient } from './solver_client.mjs';
+import { createNotebookClient } from './notebook_client.mjs';
 
 export async function createFirebaseClient(config, decodeSettings) {
   const [appSdk, authSdk, firestoreSdk] = await Promise.all([
@@ -28,6 +29,7 @@ export async function createFirebaseClient(config, decodeSettings) {
   return {
     messages: createMessageClient(db, auth, firestoreSdk),
     solvers,
+    notebooks: createNotebookClient(db, auth, firestoreSdk, decodeSettings),
     observeAuth: (callback, onError) => authSdk.onAuthStateChanged(auth, callback, onError),
     signIn: () => authSdk.signInWithPopup(auth, provider),
     signOut: () => authSdk.signOut(auth),

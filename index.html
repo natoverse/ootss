@@ -27,6 +27,10 @@
 <script src="js/message_board.js"></script>
 <script src="js/level_markers.js"></script>
 <script src="js/gold_puzzles.js"></script>
+<script src="js/notebook_data.js"></script>
+<script src="js/notebook_guest.js"></script>
+<script src="js/notebook_editor.js"></script>
+<script src="js/notebook.js"></script>
 <script src="js/firebase_config.js"></script>
 <script src="js/settings_sync.js"></script>
 <script src="js/firebase_session.js"></script>
@@ -727,10 +731,59 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
 
 </style>
 <link href="assets/map_controls.css" rel="stylesheet" />
+<link href="assets/notebook.css" rel="stylesheet" />
 
 </head>
 
 <body>
+
+<nav id="workspace-tabs" class="workspace-tabs" aria-label="Workspace">
+  <button type="button" data-workspace="map" aria-current="page">Map</button>
+  <button type="button" data-workspace="notebook" disabled>Notebook</button>
+  <button type="button" data-workspace="editor" hidden>Puzzle Editor</button>
+</nav>
+<main id="puzzle-notebook" class="notebook-page" hidden>
+  <header><h1>Notebook</h1><p>Working flags and solved progress use your active guest or Google-account save.</p></header>
+  <div class="notebook-filters" role="group" aria-label="Filter puzzles">
+    <button type="button" data-notebook-filter="working" aria-pressed="true">Working</button>
+    <button type="button" data-notebook-filter="solved" aria-pressed="false">Solved</button>
+    <button type="button" data-notebook-filter="unsolved" aria-pressed="false">Visible Unsolved</button>
+    <button type="button" data-notebook-filter="all" aria-pressed="false">All Visible</button>
+    <label>Search <input type="search" data-notebook-search placeholder="Puzzle name, layer, or cell"></label>
+  </div>
+  <p>Visible means on a revealed screen, across all map layers.</p>
+  <p data-notebook-summary role="status"></p>
+  <div class="notebook-cards" data-notebook-list></div>
+  <div class="notebook-pagination"><button type="button" data-notebook-page="previous">Previous</button><span data-notebook-page-label></span><button type="button" data-notebook-page="next">Next</button></div>
+</main>
+<main id="puzzle-editor" class="notebook-page" hidden>
+  <header class="editor-heading"><h1 data-editor-title>Puzzle Editor</h1><button type="button" data-editor-action="map">Go To Map</button><button type="button" data-editor-action="notebook">Back to Notebook</button></header>
+  <p data-editor-status role="status"></p>
+  <button type="button" data-editor-action="retry" hidden>Retry Notebook</button>
+  <div class="editor-layout">
+    <section class="editor-work" aria-label="Personal puzzle scratchpad">
+      <label class="editor-notes-label">Personal notes <textarea data-editor-notes rows="6" maxlength="20000" disabled placeholder="Ideas, partial solutions, and reminders (private)"></textarea></label>
+      <div class="editor-save"><span>Notes and lines save automatically.</span><button type="button" data-editor-action="save" disabled>Save Now</button></div>
+      <div class="editor-gallery" data-editor-gallery role="group" aria-label="Puzzle images"></div>
+      <div class="editor-tools" role="group" aria-label="Drawing and image tools">
+        <label><input type="checkbox" data-editor-draw checked> Draw lines</label>
+        <div data-editor-colors class="editor-colors" role="group" aria-label="Line colors"></div>
+        <label>Width <select data-editor-width><option value="2">Thin</option><option value="4" selected>Medium</option><option value="8">Thick</option></select></label>
+        <button type="button" data-editor-action="undo" disabled>Undo Line</button>
+        <button type="button" data-editor-action="clear" disabled>Clear Lines</button>
+        <button type="button" data-editor-action="duplicate" disabled>Duplicate Image</button>
+        <button type="button" data-editor-action="copy" disabled>Copy Image</button>
+        <button type="button" data-editor-action="download" disabled>Download Image</button>
+        <button type="button" data-editor-action="remove" disabled>Remove Image</button>
+        <button type="button" data-editor-action="reload-image" disabled>Reload Image</button>
+        <label class="editor-upload">Upload Images <input type="file" data-editor-upload accept="image/png,image/jpeg,image/webp" multiple disabled></label>
+      </div>
+      <p class="editor-image-help">PNG, JPEG, or WebP; up to 40 personal images per puzzle. Uploads are resized to 2,048 pixels and compressed to 600 KiB each. Duplicate an image to keep a new step with its lines flattened. You can also paste images here.</p>
+      <div class="editor-canvas-wrap"><canvas data-editor-canvas aria-label="Puzzle image drawing canvas"></canvas><p data-editor-image-status role="status">Select a puzzle to begin.</p></div>
+    </section>
+    <aside class="editor-sidebar"><section data-editor-details aria-label="Puzzle details"></section><button type="button" data-editor-action="discussion">Open Cell Discussion</button><section id="editor-discussion" aria-label="Cell discussion"></section></aside>
+  </div>
+</main>
 
 
 <div id="galleryOverlay">
@@ -862,6 +915,7 @@ let settings = localData;
 let settingsAccount = null;
 let puzzleProgress = null;
 let goldPuzzles = null;
+let puzzleNotebook = null;
 const screenSolveInputs = new Map();
 let unsolvedHighlightLayer = null;
 const unsolvedHighlightCells = new Map();
@@ -1142,6 +1196,8 @@ function getSolutionPlayerLink(name, solvable) {
 }
 
 function focusMarkerByName(name) {
+
+  if (puzzleNotebook && puzzleNotebook.view !== 'map') puzzleNotebook.show('map');
 
   let found = null, parent = null;
   for (const g of Object.values(layers)) {
@@ -1827,6 +1883,10 @@ function markItems() {
   gridAddressControl?.update();
   refreshUnsolvedHighlights();
   if (messageBoard && !messageBoard.root.hidden) messageBoard.render();
+  document.querySelectorAll('[data-puzzle-flag]').forEach(input => {
+    input.checked = settings[input.dataset.puzzleFlag]?.[input.dataset.puzzleId] === true;
+  });
+  puzzleNotebook?.refresh();
 }
 
 function toggleFound(id) {
@@ -1835,6 +1895,16 @@ function toggleFound(id) {
   } else {
     settings.markedItems[id]=true;
   }
+
+  markItems();
+  saveSettings();
+}
+
+function setPuzzleFlag(id, flag, checked) {
+  if (!['markedItems', 'workingItems'].includes(flag) || typeof checked !== 'boolean') throw new Error('Invalid puzzle progress change.');
+  settings[flag] ??= {};
+  if (checked) settings[flag][id] = true;
+  else delete settings[flag][id];
   markItems();
   saveSettings();
 }
@@ -1929,10 +1999,18 @@ function openPopup(e) {
     showAlert('Reveal this screen to view its markers');
     return;
   }
-  const feature = marker.feature;
+  const content = puzzleDetails(marker.feature, 'map');
+  marker.unbindPopup();
+  marker.bindPopup(content, { offset: [0,5], maxWidth: 360, minWidth: 360 });
+  marker.openPopup();
+  return false;
+}
+
+function puzzleDetails(feature, context = 'map') {
   let o = feature.properties;
-  let area = getBaseLayer(marker.feature);
+  let area = getBaseLayer(feature);
   let name = baseName(o.name) || String(o.id);
+  const marker = { feature, getLatLng: () => ({ lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }) };
 
   let backlink = `<a class="copyable" href="${getBacklink(feature)}" title="Click to copy link to clipboard"><i class="fa fa-link"></i></a>`;
 
@@ -1947,7 +2025,7 @@ function openPopup(e) {
   const ytId = yt ? youTubeId(yt) : null;
 
   let image = imageList[name]
-    ? `<a href="javascript:openGallery('${name}')" title="Click to open image gallery" class="image-wrapper"><img class="popup-image" src="${image_base}/images/levels/${name}.webp"></a>`
+    ? `<a href="javascript:openGallery('${name}')" title="Click to open image gallery" class="image-wrapper"><img class="popup-image" loading="lazy" alt="${name}" src="${image_base}/images/levels/${name}.webp"></a>`
     : ytId
       ? `<a href="${yt}" class="image-wrapper" target="_blank" rel="noopener" title="Watch on YouTube"><img class="popup-image" src="https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg" alt=""></a>`
       : '';
@@ -2035,18 +2113,15 @@ function openPopup(e) {
   if (o.type=='Level_Entry') {
     let cid = baseName(o.name);
     content = content
-    + `<p><input type=checkbox class="level-solved" id="${cid}" onclick=toggleFound("${cid}")${settings.markedItems[cid]==true?' checked':''}>`
-    + `<label for="${cid}">Solved</label></p><div class="puzzle-solvers" aria-label="Puzzle solvers"></div>`;
+    + `<div class="puzzle-progress-actions"><label><input type="checkbox" class="level-solved" data-puzzle-flag="markedItems" data-puzzle-id="${cid}" onchange="setPuzzleFlag('${cid}', 'markedItems', this.checked)"${settings.markedItems[cid] === true ? ' checked' : ''}> Solved</label>`
+    + `<label><input type="checkbox" class="level-working" data-puzzle-flag="workingItems" data-puzzle-id="${cid}" onchange="setPuzzleFlag('${cid}', 'workingItems', this.checked)"${settings.workingItems?.[cid] === true ? ' checked' : ''}> Working</label>`
+    + `<button type="button" onclick="puzzleNotebook.edit('${cid}')">Open Editor</button></div>`;
+    if (context !== 'notebook') content += '<div class="puzzle-solvers" aria-label="Puzzle solvers"></div>';
   }
 
   const cellAddress = GridCoordinates.address(config[getBaseLayer(feature)], marker.getLatLng());
-  if (cellAddress && puzzleProgress.objects.has(cellAddress)) content += `<p><button type="button" onclick="messageBoard.selectCell('${cellAddress}', true)">Discuss This Cell</button></p>`;
-
-  marker.unbindPopup();
-  marker.bindPopup(content, { offset: [0,5], maxWidth: 360, minWidth: 360 });
-  marker.openPopup();
-
-  return false; // in case of js clicking
+  if (cellAddress && puzzleProgress.objects.has(cellAddress)) content += `<p><button type="button" onclick="puzzleNotebook.discuss('${cellAddress}')">Discuss This Cell</button></p>`;
+  return content;
 }
 
 function setBaseLayer(name) {
@@ -3035,9 +3110,31 @@ function drawMap() {
     } else {
       baseLayerChange(baseLayerName); // closes popup internally
     }
+    puzzleNotebook = new PuzzleNotebook.Workspace({
+      model: new NotebookData.Model({ features: allFeatures, completionId: baseName, layerForFeature: getBaseLayer, configs: config }),
+      account: settingsAccount,
+      getSettings: () => settings,
+      renderDetails: (puzzle, context) => puzzleDetails(puzzle.feature, context),
+      screenshot: puzzle => imageList[puzzle.id] ? `${image_base}/images/levels/${puzzle.id}.webp` : null,
+      messageBoard,
+      closeMapPopup: () => map.closePopup(),
+      goToPuzzle(puzzle) {
+        setBaseLayer(puzzle.layer);
+        if (!map.hasLayer(layers.levels)) layers.levels.addTo(map);
+        map.invalidateSize();
+        const conf = config[puzzle.layer];
+        const screen = GridCoordinates.screens(conf).find(screen => screen.address === puzzle.address?.slice(0, -2));
+        const [lng, lat] = puzzle.feature.geometry.coordinates;
+        const zoom = screen ? map.getBoundsZoom(L.latLngBounds(screen.bounds), false, L.point(40, 40)) : 5;
+        map.setView([lat, lng], Math.min(7, zoom), { animate: false });
+        if (!puzzle.address || !FogOfWar.isObscured(settings, puzzle.address.slice(0, -2))) focusMarkerByName(puzzle.feature.properties.name);
+      },
+    });
   }
 
   document.addEventListener("keydown",function (e) {
+
+    if (puzzleNotebook && puzzleNotebook.view !== 'map') return;
 
     if (e.target.id.startsWith('searchtext')) return;
 
@@ -3182,6 +3279,7 @@ window.onload = function() {
       saveSettings();
       startMap();
     },
+    beforeSignOut: () => puzzleNotebook?.flush(),
   });
   settingsAccount.start();
 };
