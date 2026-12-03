@@ -1,6 +1,64 @@
 const MessageBoards = (() => {
   const coordinates = typeof module === 'undefined' ? GridCoordinates : require('./grid_coordinates.js');
   const fog = typeof module === 'undefined' ? FogOfWar : require('./fog_of_war.js');
+  const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'sentence' }) : null;
+
+  function sentences(text) {
+    const parts = segmenter ? [...segmenter.segment(text)].map(part => part.segment)
+      : text.match(/[^.!?]+(?:[.!?]+["')\]]*\s*|$)|[.!?]+["')\]]*\s*/g) || [text];
+    const result = [];
+    let prefix = '';
+    for (const part of parts) {
+      if (part.trim()) { result.push(prefix + part); prefix = ''; }
+      else if (result.length) result[result.length - 1] += part;
+      else prefix += part;
+    }
+    return result;
+  }
+
+  function renderMessageText(message, revealed, reasons, onReveal, onHide) {
+    const container = document.createElement('div');
+    const body = document.createElement('p');
+    body.className = 'message-text';
+    container.append(body);
+    if (message.boardId === 'general') {
+      body.textContent = message.text;
+      return container;
+    }
+    const parts = sentences(message.text);
+    const visible = Math.min(revealed, parts.length);
+    body.textContent = parts.slice(0, visible).join('');
+    for (let index = visible; index < parts.length; index++) {
+      const bar = document.createElement('span');
+      bar.className = 'message-spoiler-bar';
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', `Sentence ${index + 1} hidden`);
+      body.append(bar);
+    }
+    if (visible < parts.length) {
+      const spoiler = document.createElement('div');
+      spoiler.className = 'message-spoiler';
+      const explanation = document.createElement('span');
+      explanation.textContent = `${reasons.length ? reasons.join(' / ') : 'Cell message'} - ${visible} of ${parts.length} sentences revealed`;
+      const reveal = document.createElement('button');
+      reveal.type = 'button';
+      reveal.className = 'message-reveal-sentence';
+      reveal.textContent = visible ? 'Reveal Next Sentence' : 'Reveal First Sentence';
+      reveal.setAttribute('aria-label', `Reveal sentence ${visible + 1} of ${parts.length}`);
+      reveal.addEventListener('click', () => onReveal(visible + 1));
+      spoiler.append(explanation, reveal);
+      container.append(spoiler);
+    }
+    if (visible) {
+      const hide = document.createElement('button');
+      hide.type = 'button';
+      hide.className = 'message-hide-spoiler';
+      hide.textContent = 'Hide Spoiler';
+      hide.addEventListener('click', onHide);
+      container.append(hide);
+    }
+    return container;
+  }
 
   class Model {
     constructor({ configs, progress }) {
@@ -45,7 +103,7 @@ const MessageBoards = (() => {
       this.mode = 'cells';
       this.cell = null;
       this.records = new Map();
-      this.revealed = new Set();
+      this.revealed = new Map();
       this.drafts = new Map();
       this.generation = 0;
       this.sending = false;
@@ -244,6 +302,16 @@ const MessageBoards = (() => {
         ? `Posting as ${this.account.user.displayName || 'your Google profile'}` : '';
     }
 
+    revealSentences(messageId, count) {
+      if (count) this.revealed.set(messageId, count);
+      else this.revealed.delete(messageId);
+      const scrollTop = this.list.scrollTop;
+      this.render();
+      this.list.scrollTop = scrollTop;
+      const article = [...this.list.children].find(element => element.dataset.messageId === messageId);
+      article?.querySelector('.message-reveal-sentence, .message-hide-spoiler')?.focus({ preventScroll: true });
+    }
+
     render(prepend = false) {
       const nearBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 40;
       const scrollTop = this.list.scrollTop;
@@ -285,34 +353,8 @@ const MessageBoards = (() => {
           article.append(address);
         }
         const reasons = this.model.spoilers(message.boardId, this.getSettings());
-        if (reasons.length && !this.revealed.has(message.id)) {
-          const spoiler = document.createElement('div');
-          spoiler.className = 'message-spoiler';
-          const explanation = document.createElement('span');
-          explanation.textContent = `${reasons.join(' / ')} — message obscured`;
-          const reveal = document.createElement('button');
-          reveal.type = 'button';
-          reveal.textContent = 'Show Spoiler';
-          reveal.addEventListener('click', () => {
-            this.revealed.add(message.id);
-            this.render();
-          });
-          spoiler.append(explanation, reveal);
-          article.append(spoiler);
-        } else {
-          const body = document.createElement('p');
-          body.className = 'message-text';
-          body.textContent = message.text;
-          article.append(body);
-          if (reasons.length) {
-            const hide = document.createElement('button');
-            hide.type = 'button';
-            hide.className = 'message-hide-spoiler';
-            hide.textContent = 'Hide Spoiler';
-            hide.addEventListener('click', () => { this.revealed.delete(message.id); this.render(); });
-            article.append(hide);
-          }
-        }
+        article.append(renderMessageText(message, this.revealed.get(message.id) || 0, reasons,
+          count => this.revealSentences(message.id, count), () => this.revealSentences(message.id, 0)));
         fragment.append(article);
       }
       if (!messages.length) {
@@ -327,7 +369,7 @@ const MessageBoards = (() => {
     }
   }
 
-  return { Model, Panel };
+  return { Model, Panel, sentences, renderMessageText };
 })();
 
 if (typeof module !== 'undefined') module.exports = MessageBoards;

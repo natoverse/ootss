@@ -285,6 +285,7 @@
 .board-message time { flex: 0 0 auto; color: #64748b; }
 .board-message .message-address { min-height: 24px; margin: 5px 0; padding: 2px 5px; color: #1d4ed8; font: 600 11px/1.5 monospace; }
 .message-text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-spoiler-bar { display: block; width: min(100%, 18ch); height: 1em; margin: 5px 0; border-radius: 3px; background: #334155; }
 .message-spoiler { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 6px; padding: 10px; border-radius: 7px; background: #dce4ee; color: #475569; font-size: 12px; }
 .message-hide-spoiler { margin-top: 8px; font-size: 11px !important; }
 .message-empty { padding: 12px; color: #64748b; text-align: center; }

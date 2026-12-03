@@ -108,8 +108,10 @@ All users who can sign in are allowed to participate; there is no invitation lis
    Google display name; **General Chat** should remain a separate stream.
 4. Enable **Layers > Cell Messages** and verify a corner chit appears on that
    cell. Clicking the chit should open its discussion rather than its level popup.
-5. Verify that the second account's unsolved puzzles/fog obscure the body of
-   the message, and **Show Spoiler** reveals it.
+5. Verify that cell-specific messages start behind spoiler bars, even for solved
+   puzzles. **Reveal First Sentence** and **Reveal Next Sentence** uncover one
+   sentence per click; **Hide Spoiler** hides the whole message again. General
+   Chat stays visible. Closing or switching discussions resets revealed hints.
 
 The app atomically creates an append-only message at
 `/boards/{cellAddress}/boardMessages/{messageId}` and updates that board's
