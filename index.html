@@ -1465,6 +1465,13 @@ function closeGallery() {
   document.getElementById('galleryOverlay').classList.remove('open');
 }
 
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !isGalleryOpen()) return;
+  closeGallery();
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
 //----------------------------------------
 // lazy loading for gallery images (no IntersectionObserver, works on file:// too)
 // images carry data-src, real src is set only for slides near the active/visible ones
@@ -3157,8 +3164,6 @@ function drawMap() {
         }
       }
       
-    } else if (e.code=='Escape') {
-      toggleGallery();
     }
 
     let slugs = Object.keys(config);
