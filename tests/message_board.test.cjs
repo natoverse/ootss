@@ -152,3 +152,15 @@ test('revealing a hint preserves other message progress, reading position, and k
   assert.equal(panel.revealed.has('hint'), false);
   assert.equal(panel.revealed.get('other'), 2);
 });
+
+test('only the signed-in author bypasses cell spoilers, not another user with the same name or a guest', () => {
+  const message = { boardId: 'O+00+00JG', authorUid: 'owner', authorName: 'Same Name', text: 'My first hint. My second hint.' };
+  const own = renderMessageText(message, 0, ['Unsolved puzzle'], () => assert.fail(), () => assert.fail(), 'owner');
+  assert.equal(find(own, 'message-text')[0].textContent, message.text);
+  assert.equal(find(own, 'message-spoiler-bar').length, 0);
+  for (const uid of ['other', undefined]) {
+    const view = renderMessageText(message, 0, [], () => {}, () => {}, uid);
+    assert.equal(find(view, 'message-text')[0].textContent, '');
+    assert.equal(find(view, 'message-spoiler-bar').length, 2);
+  }
+});

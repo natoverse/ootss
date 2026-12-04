@@ -144,6 +144,7 @@ test('only gold stars render counters, and progress changes update existing coun
     baseName: name => name || '', updateScreenCompletion() {}, gridAddressControl: null,
     refreshUnsolvedHighlights() {}, messageBoard: null, puzzleNotebook: null,
     document: { querySelectorAll: () => [] },
+    PuzzleTitles: { refresh() {} },
   });
   assert.match(render(gold), /class="level-marker-gold-progress"[^>]*>0\/1<\/span>/);
   assert.doesNotMatch(render(associated), /level-marker-gold-progress/);

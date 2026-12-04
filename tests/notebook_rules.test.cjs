@@ -21,7 +21,19 @@ test('Firestore notebooks and image payloads are owner-only and bounded', {
       body: JSON.stringify({ email, password: 'emulator-test-only', returnSecureToken: true }),
     });
     assert.equal(response.status, 200);
-    return response.json();
+    const user = await response.json();
+    const name = email.split('@')[0];
+    const update = await fetch(`${auth}/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-key`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: user.idToken, displayName: name, returnSecureToken: true }),
+    });
+    assert.equal(update.status, 200);
+    const signin = await fetch(`${auth}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'emulator-test-only', returnSecureToken: true }),
+    });
+    assert.equal(signin.status, 200);
+    return { ...user, ...await signin.json(), name };
   }
   const owner = await account('notebook-owner@example.test');
   const other = await account('notebook-other@example.test');
@@ -41,6 +53,47 @@ test('Firestore notebooks and image payloads are owner-only and bounded', {
     };
   }
   const image = { dataUrl: 'data:image/webp;base64,AAAA', width: 2048, height: 1000 };
+  const sharedPath = '/puzzleImages/puzzle-a/sharedImages/shared-1';
+  const sharedDataPath = '/puzzleImages/puzzle-a/sharedImageData/shared-1';
+  function sharedWrites(overrides = {}, dataOverrides = {}) {
+    return [{
+      update: { name: `${nameRoot}${sharedPath}`, fields: fields({ name: 'Updated puzzle', authorUid: owner.localId, authorName: owner.name, ...overrides }) },
+      updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    }, {
+      update: { name: `${nameRoot}${sharedDataPath}`, fields: fields({ ...image, authorUid: owner.localId, ...dataOverrides }) },
+    }];
+  }
+  await t.test('sharing is explicit, atomic, attributed to the authenticated user, and validates image limits', async () => {
+    for (const writes of [
+      sharedWrites().slice(0, 1), sharedWrites().slice(1),
+      sharedWrites({ authorUid: other.localId }), sharedWrites({ authorName: 'Someone else' }),
+      sharedWrites({}, { authorUid: other.localId }), sharedWrites({}, { width: 2049 }),
+      sharedWrites({}, { dataUrl: 'data:image/svg+xml;base64,AAAA' }),
+      sharedWrites({ extra: 'unexpected' }),
+    ]) assert.equal((await request(':commit', 'POST', owner, { writes })).status, 403);
+    assert.equal((await request(':commit', 'POST', null, { writes: sharedWrites() })).status, 403);
+    const response = await request(':commit', 'POST', owner, { writes: sharedWrites() });
+    assert.equal(response.status, 200, await response.text());
+  });
+  await t.test('other signed-in users can browse shared screenshots but cannot edit or remove them', async () => {
+    for (const target of [sharedPath, sharedDataPath]) {
+      assert.equal((await request(target, 'GET', other)).status, 200);
+      assert.equal((await request(target, 'GET', null)).status, 403);
+      assert.equal((await request(target, 'DELETE', other)).status, 403);
+      assert.equal((await request(target, 'DELETE', owner)).status, 403, 'Removing just half of a shared image must fail');
+    }
+    assert.equal((await request(':commit', 'POST', owner, { writes: sharedWrites() })).status, 403, 'Shared originals cannot be overwritten');
+    const query = limit => ({ structuredQuery: {
+      from: [{ collectionId: 'sharedImages' }], orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], limit,
+    } });
+    assert.equal((await request('/puzzleImages/puzzle-a:runQuery', 'POST', other, query(20))).status, 200);
+    assert.equal((await request('/puzzleImages/puzzle-a:runQuery', 'POST', other, query(21))).status, 403);
+    assert.equal((await request('/puzzleImages/puzzle-a:runQuery', 'POST', null, query(20))).status, 403);
+    assert.equal((await request('/puzzleImages/puzzle-a/sharedImageData', 'GET', other)).status, 403, 'Payloads must be loaded individually');
+    const writes = [{ delete: `${nameRoot}${sharedPath}` }, { delete: `${nameRoot}${sharedDataPath}` }];
+    assert.equal((await request(':commit', 'POST', other, { writes })).status, 403);
+    assert.equal((await request(':commit', 'POST', owner, { writes })).status, 200);
+  });
   await t.test('owners save, reopen, and remove their own notebooks and images', async () => {
     const response = await request(':commit', 'POST', owner, { writes: [stateWrite()] });
     assert.equal(response.status, 200, await response.text());

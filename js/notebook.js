@@ -1,10 +1,11 @@
 const PuzzleNotebook = (() => {
   class Workspace {
-    constructor({ model, account, getSettings, renderDetails, screenshot, goToPuzzle, closeMapPopup, messageBoard }) {
+    constructor({ model, account, getSettings, renderDetails, renderTitle, screenshot, goToPuzzle, closeMapPopup, messageBoard }) {
       this.model = model;
       this.account = account;
       this.getSettings = getSettings;
       this.renderDetails = renderDetails;
+      this.renderTitle = renderTitle;
       this.goToPuzzle = goToPuzzle;
       this.closeMapPopup = closeMapPopup;
       this.messageBoard = messageBoard;
@@ -95,6 +96,7 @@ const PuzzleNotebook = (() => {
       this.stopSolvers = null;
       this.show('editor', false);
       this.editorRoot.querySelector('[data-editor-details]').innerHTML = this.renderDetails(puzzle, 'editor');
+      this.editorRoot.querySelector('[data-editor-title]').innerHTML = this.renderTitle(puzzle);
       this.editor.open(puzzle);
       document.querySelector('[data-workspace="editor"]').hidden = false;
       if (updateRoute) this.route(id);
@@ -144,7 +146,7 @@ const PuzzleNotebook = (() => {
       for (const puzzle of visible) {
         const card = document.createElement('article');
         card.className = 'notebook-card';
-        card.setAttribute('aria-label', puzzle.id);
+        card.setAttribute('aria-label', `Puzzle at ${puzzle.address || puzzle.layer}`);
         card.innerHTML = this.renderDetails(puzzle, 'notebook');
         const goTo = document.createElement('button');
         goTo.type = 'button';

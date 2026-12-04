@@ -28,6 +28,7 @@
 <script src="js/level_markers.js"></script>
 <script src="js/gold_puzzles.js"></script>
 <script src="js/notebook_data.js"></script>
+<script src="js/puzzle_titles.js"></script>
 <script src="js/notebook_guest.js"></script>
 <script src="js/notebook_editor.js"></script>
 <script src="js/notebook.js"></script>
@@ -765,6 +766,11 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
       <label class="editor-notes-label">Personal notes <textarea data-editor-notes rows="6" maxlength="20000" disabled placeholder="Ideas, partial solutions, and reminders (private)"></textarea></label>
       <div class="editor-save"><span>Notes and lines save automatically.</span><button type="button" data-editor-action="save" disabled>Save Now</button></div>
       <div class="editor-gallery" data-editor-gallery role="group" aria-label="Puzzle images"></div>
+      <div class="editor-community">
+        <p data-editor-community-status role="status"></p>
+        <button type="button" data-editor-action="reload-shared">Reload Community Screenshots</button>
+        <button type="button" data-editor-action="more-shared" hidden>Load More Community Screenshots</button>
+      </div>
       <div class="editor-tools" role="group" aria-label="Drawing and image tools">
         <label><input type="checkbox" data-editor-draw checked> Draw lines</label>
         <div data-editor-colors class="editor-colors" role="group" aria-label="Line colors"></div>
@@ -784,6 +790,17 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
     <aside class="editor-sidebar"><section data-editor-details aria-label="Puzzle details"></section><button type="button" data-editor-action="discussion">Open Cell Discussion</button><section id="editor-discussion" aria-label="Cell discussion"></section></aside>
   </div>
 </main>
+
+<dialog id="image-upload-dialog" class="image-upload-dialog" aria-labelledby="image-upload-title">
+  <form method="dialog">
+    <h2 id="image-upload-title">Upload puzzle images</h2>
+    <p>Images are private unless you choose to share them.</p>
+    <label><input type="checkbox" name="share"> Share these images with all signed-in users</label>
+    <p>Shared images appear as community screenshots for this puzzle. Your Google name will be shown. Do not share personal notes or solution drawings unless you intend everyone to see them.</p>
+    <p data-upload-guest hidden>Sign in with Google to share images. Guest uploads stay in this browser.</p>
+    <div><button type="submit" value="cancel">Cancel Upload</button><button type="submit" value="upload">Upload</button></div>
+  </form>
+</dialog>
 
 
 <div id="galleryOverlay">
@@ -1293,11 +1310,6 @@ function getIconHTML(feature, size=48) {
 
   if (o.type=='Freezer') {
     label = `Freezer`;
-    let id = o.unlocked_by_id;
-    let slug = nameLookup[id];
-    if (slug) {
-      label = `[${slug}]`;
-    }
   }
 
   let bg = options.bg || 'dimgrey';
@@ -1310,7 +1322,7 @@ function getIconHTML(feature, size=48) {
     const number = gold ? `<text class="level-marker-gold-number" x="12" y="12">${gold.number}</text>` : '';
     const progress = goldPuzzles.progressFor(o, settings.markedItems, getBaseLayer(feature));
     const counter = progress ? `<span class="level-marker-gold-progress" aria-label="${progress.solved} of ${progress.total} associated puzzles complete on this map layer">${progress.solved}/${progress.total}</span>` : '';
-    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${number}</svg>${counter}<div class="marker-label">${label}</div>`;
+    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${number}</svg>${counter}`;
   }
   return `<span class="icon-base icon-${size}" style="color:${bg}">${html}</span><div class="marker-label">${label}</div>`;
 }
@@ -1426,7 +1438,7 @@ function updateCaption() {
   if (!record) return;
 
   let html = `
-    <div class="caption-title">${record.title || ''}</div>
+    <div class="caption-title">Puzzle screenshot</div>
     <div class="caption-subtitle">${record.area || ''}</div>
   `;
 
@@ -1528,7 +1540,7 @@ function initImages() {
       </div>`
     )
     thumbs.insertAdjacentHTML('beforeend',
-      `<div class="swiper-slide" title="${item.title} (${item.area})">
+      `<div class="swiper-slide" title="Puzzle screenshot (${item.area})">
         <img class="slide-bg" data-src="${item.src}" alt="" decoding="async">
       </div>`
     )
@@ -1894,6 +1906,7 @@ function markItems() {
     input.checked = settings[input.dataset.puzzleFlag]?.[input.dataset.puzzleId] === true;
   });
   puzzleNotebook?.refresh();
+  PuzzleTitles.refresh(document, settings);
 }
 
 function toggleFound(id) {
@@ -1955,15 +1968,10 @@ const getCoordinates = marker => marker.feature.geometry.coordinates.map(String)
 function getTooltipTitle(marker) {
   let o = marker.feature.properties;
   let area = o.area || getBaseLayer(marker.feature);
-  let title = `<b>${o.name || o.type}</b> in ${area} (${getCoordinates(marker)})`;
+  let title = `<b>${o.type === 'Level_Entry' ? 'Puzzle' : o.name || o.type}</b> in ${area} (${getCoordinates(marker)})`;
 
   if (o.type=='Freezer') {
     title = `Freezer`;
-    let id = o.unlocked_by_id;
-    let slug = nameLookup[id];
-    if (slug) {
-      title += ` [${slug}]`;
-    }
   }
 
   return title;
@@ -2021,10 +2029,11 @@ function puzzleDetails(feature, context = 'map') {
 
   let backlink = `<a class="copyable" href="${getBacklink(feature)}" title="Click to copy link to clipboard"><i class="fa fa-link"></i></a>`;
 
-  let header = `<div class="header"><b class="copyable" title="Click to copy name to clipboard">${o.name || o.type}</b></a> in ${area} (${getCoordinates(marker)}) ${backlink}</div>`;
+  const title = o.type === 'Level_Entry' ? PuzzleTitles.html(name, settings) : `<b class="copyable" title="Click to copy name to clipboard">${o.name || o.type}</b>`;
+  let header = `<div class="header">${title} in ${area} (${getCoordinates(marker)}) ${backlink}</div>`;
 
   if (o.type == 'Freezer') {
-    header = `<div class="header"><b>Freezer</b> [${o.unlocked_by_id}] (${getCoordinates(marker)})</div>`;
+    header = `<div class="header"><b>Freezer</b> (${getCoordinates(marker)})</div>`;
   }
 
   let sol = solutions[name] || solutions2[name];
@@ -2032,7 +2041,7 @@ function puzzleDetails(feature, context = 'map') {
   const ytId = yt ? youTubeId(yt) : null;
 
   let image = imageList[name]
-    ? `<a href="javascript:openGallery('${name}')" title="Click to open image gallery" class="image-wrapper"><img class="popup-image" loading="lazy" alt="${name}" src="${image_base}/images/levels/${name}.webp"></a>`
+    ? `<a href="javascript:openGallery('${name}')" title="Click to open image gallery" class="image-wrapper"><img class="popup-image" loading="lazy" alt="Puzzle screenshot" src="${image_base}/images/levels/${name}.webp"></a>`
     : ytId
       ? `<a href="${yt}" class="image-wrapper" target="_blank" rel="noopener" title="Watch on YouTube"><img class="popup-image" src="https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg" alt=""></a>`
       : '';
@@ -2043,7 +2052,7 @@ function puzzleDetails(feature, context = 'map') {
   let id = o.unlocked_by_id;
   let slug = nameLookup[id];
   if (slug) {
-    unlocked = `Unlocked&nbsp;by:&nbsp;<a href="${getMapURL(slug)}" onclick="focusMarkerByName('${slug}'); return false;">${slug}</a>`;
+    unlocked = `Unlocked&nbsp;by:&nbsp;${PuzzleTitles.html(slug, settings)} <a href="${getMapURL(slug)}" onclick="focusMarkerByName('${slug}'); return false;">Go to puzzle</a>`;
   }
 
   let teleports = null;
@@ -2985,9 +2994,7 @@ function drawMap() {
       if (enableHoverPreview) {
         const nm = baseName(o.name);
         if (nm && imageList[nm]) {
-          const t = o.type === 'Freezer'
-            ? `Freezer${nameLookup[o.unlocked_by_id] ? ' [' + nameLookup[o.unlocked_by_id] + ']' : ''}`
-            : nm;
+          const t = o.type === 'Freezer' ? 'Freezer' : 'Puzzle screenshot';
           marker.on('mouseover', (e) => hoverPreview.enter(nm, t, e.originalEvent.clientX, e.originalEvent.clientY, marker));
           marker.on('mousemove', (e) => hoverPreview.move(e.originalEvent.clientX, e.originalEvent.clientY, marker));
           marker.on('mouseout',  () => hoverPreview.leave());
@@ -3049,7 +3056,7 @@ function drawMap() {
           ? L.latLng(g.coordinates[1], g.coordinates[0])
           : L.geoJSON(f).getBounds().getCenter();
         return {
-          title: `${o.name || o.type} in ${o.group}${o.region ? ' / ' + translate(o.region):''} #${o.id}`,
+          title: `${o.type === 'Level_Entry' ? 'Puzzle' : o.type === 'Freezer' ? 'Freezer' : o.name || o.type} in ${o.group}${o.region ? ' / ' + translate(o.region):''} #${o.id}`,
           tokens: tokenize(getSearchText(f)),
           latlng,
           feature: f
@@ -3123,6 +3130,7 @@ function drawMap() {
       getSettings: () => settings,
       renderDetails: (puzzle, context) => puzzleDetails(puzzle.feature, context),
       screenshot: puzzle => imageList[puzzle.id] ? `${image_base}/images/levels/${puzzle.id}.webp` : null,
+      renderTitle: puzzle => PuzzleTitles.html(puzzle.id, settings),
       messageBoard,
       closeMapPopup: () => map.closePopup(),
       goToPuzzle(puzzle) {
@@ -3214,6 +3222,13 @@ function startMap() {
   }
 
   document.addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-puzzle-title-toggle]');
+    if (toggle) {
+      PuzzleTitles.toggle(settings, toggle.dataset.puzzleTitleToggle);
+      PuzzleTitles.refresh(document, settings);
+      saveSettings();
+      return;
+    }
     const el = e.target.closest('.copyable');
     if (el) {
       // Don't prevent default if Ctrl/Cmd key is held (allow navigation)

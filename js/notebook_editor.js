@@ -136,6 +136,7 @@ const NotebookEditor = (() => {
       this.imageStatus = root.querySelector('[data-editor-image-status]');
       this.gallery = root.querySelector('[data-editor-gallery]');
       this.upload = root.querySelector('[data-editor-upload]');
+      this.communityStatus = root.querySelector('[data-editor-community-status]');
       this.canvas = root.querySelector('canvas');
       this.sketch = new Sketch(this.canvas, stroke => {
         const strokes = [...(this.session.state.drawings[this.imageId] || []), stroke];
@@ -144,6 +145,7 @@ const NotebookEditor = (() => {
       const guest = GuestNotebooks.create();
       const uid = account.user?.uid;
       const cloud = account.client?.notebooks;
+      this.shared = cloud;
       this.store = uid ? {
         read: puzzle => cloud.read(uid, puzzle),
         write: (puzzle, values, deleted) => cloud.write(uid, puzzle, values, deleted),
@@ -157,7 +159,7 @@ const NotebookEditor = (() => {
       });
       root.querySelector('[data-editor-draw]').addEventListener('change', event => {
         this.sketch.finish();
-        this.sketch.enabled = event.target.checked;
+        this.sketch.enabled = event.target.checked && !this.imageId?.startsWith('shared:');
         this.canvas.classList.toggle('drawing-disabled', !event.target.checked);
       });
       root.querySelector('[data-editor-width]').addEventListener('change', event => { this.sketch.width = Number(event.target.value); });
@@ -187,6 +189,8 @@ const NotebookEditor = (() => {
       action('copy', () => this.copy());
       action('download', () => this.download());
       action('reload-image', () => this.selectImage(this.imageId));
+      action('reload-shared', () => this.loadShared(this.session));
+      action('more-shared', () => this.loadShared(this.session, true));
       this.upload.addEventListener('change', () => {
         const files = [...this.upload.files];
         this.upload.value = '';
@@ -248,7 +252,7 @@ const NotebookEditor = (() => {
       if (!this.sessions.has(puzzle.id)) {
         const promise = this.store.read(puzzle.id).then(data => {
           const state = NotebookData.validate(data || NotebookData.empty());
-          const session = { puzzle, state, images: new Map(), deleted: new Set(), invalid: false };
+          const session = { puzzle, state, images: new Map(), deleted: new Set(), invalid: false, shared: new Map(), sharedCursor: null, sharedMore: false, sharedLoading: false, sharedRevision: 0 };
           session.sync = new SettingsStorage.Sync({
             initial: state,
             write: async values => {
@@ -275,11 +279,11 @@ const NotebookEditor = (() => {
       this.session = null;
       this.status.classList.remove('notebook-error');
       this.root.querySelector('[data-editor-action="retry"]').hidden = true;
-      this.root.querySelector('[data-editor-title]').textContent = puzzle.id;
       this.status.textContent = 'Loading private notebook...';
       this.notes.value = '';
       this.notes.disabled = true;
       this.gallery.replaceChildren();
+      this.communityStatus.textContent = '';
       this.sketch.setImage(null);
       this.updateControls();
       try {
@@ -290,6 +294,7 @@ const NotebookEditor = (() => {
         this.notes.disabled = false;
         this.renderGallery();
         this.showStatus();
+        this.loadShared(session);
         await this.selectImage(this.screenshot(puzzle) ? 'screenshot' : session.state.images[0]?.id || 'screenshot');
       } catch (error) { if (generation === this.generation) this.error(error, true); }
     }
@@ -334,7 +339,7 @@ const NotebookEditor = (() => {
     }
 
     changeDrawing(strokes) {
-      if (!this.session || !this.sketch.image) return;
+      if (!this.session || !this.sketch.image || this.imageId?.startsWith('shared:')) return;
       const state = { ...this.session.state, drawings: { ...this.session.state.drawings, [this.imageId]: strokes } };
       NotebookData.validate(state);
       this.session.state = state;
@@ -346,11 +351,13 @@ const NotebookEditor = (() => {
 
     renderGallery() {
       this.gallery.replaceChildren();
-      const images = [...(this.screenshot(this.puzzle) ? [{ id: 'screenshot', name: 'Puzzle Screenshot' }] : []), ...this.session.state.images];
+      const images = [...(this.screenshot(this.puzzle) ? [{ id: 'screenshot', name: 'Puzzle Screenshot' }] : []), ...this.session.state.images,
+        ...[...this.session.shared.values()].map(image => ({ id: `shared:${image.id}`, name: `Community: ${image.name}`, authorName: image.authorName }))];
       for (const image of images) {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = image.name;
+        if (image.authorName) button.title = `Shared by ${image.authorName}. Duplicate to draw privately.`;
         button.setAttribute('aria-pressed', String(this.imageId === image.id));
         button.dataset.imageId = image.id;
         button.addEventListener('click', () => this.selectImage(image.id));
@@ -365,6 +372,7 @@ const NotebookEditor = (() => {
       const generation = ++this.imageGeneration;
       const session = this.session;
       this.imageId = id;
+      this.sketch.enabled = false;
       this.sketch.setImage(null);
       this.imageStatus.hidden = false;
       this.imageStatus.textContent = 'Loading image...';
@@ -376,7 +384,10 @@ const NotebookEditor = (() => {
         else {
           let image = session.images.get(id);
           if (!image) {
-            image = NotebookData.validateImage(await this.store.readImage(session.puzzle.id, id));
+            const data = id?.startsWith('shared:')
+              ? await this.shared.readSharedImage(session.puzzle.id, id.slice(7))
+              : await this.store.readImage(session.puzzle.id, id);
+            image = NotebookData.validateImage(data);
             session.images.set(id, image);
           }
           url = image.dataUrl;
@@ -387,8 +398,11 @@ const NotebookEditor = (() => {
         }
         const image = await loadImage(url);
         if (generation !== this.imageGeneration || !this.active) return;
-        this.sketch.setImage(image, session.state.drawings[id] || []);
-        this.imageStatus.hidden = true;
+        const shared = id.startsWith('shared:');
+        this.sketch.setImage(image, shared ? [] : session.state.drawings[id] || []);
+        this.sketch.enabled = !shared && this.root.querySelector('[data-editor-draw]').checked;
+        this.imageStatus.hidden = !shared;
+        if (shared) this.imageStatus.textContent = 'Community screenshot: duplicate this image to draw on your own private copy.';
         this.updateControls();
         this.showStatus();
       } catch (error) {
@@ -404,16 +418,74 @@ const NotebookEditor = (() => {
       const ready = Boolean(this.session);
       const image = Boolean(this.sketch.image);
       const busy = this.operations.size > 0;
+      const shared = this.imageId?.startsWith('shared:');
+      const sharedImage = shared ? this.session?.shared.get(this.imageId.slice(7)) : null;
       this.upload.disabled = !ready || busy;
       for (const name of ['duplicate', 'copy', 'download', 'undo', 'clear']) {
         this.root.querySelector(`[data-editor-action="${name}"]`).disabled = !image || busy;
       }
       for (const name of ['undo', 'clear']) {
-        this.root.querySelector(`[data-editor-action="${name}"]`).disabled ||= !(this.session?.state.drawings[this.imageId]?.length);
+        this.root.querySelector(`[data-editor-action="${name}"]`).disabled ||= shared || !(this.session?.state.drawings[this.imageId]?.length);
       }
-      this.root.querySelector('[data-editor-action="remove"]').disabled = !ready || busy || !this.session.state.images.some(image => image.id === this.imageId);
+      this.root.querySelector('[data-editor-draw]').disabled = Boolean(shared);
+      this.root.querySelector('[data-editor-action="remove"]').disabled = !ready || busy || (shared
+        ? !sharedImage || sharedImage.authorUid !== this.account.user?.uid
+        : !this.session.state.images.some(image => image.id === this.imageId));
       this.root.querySelector('[data-editor-action="save"]').disabled = !ready;
       this.root.querySelector('[data-editor-action="reload-image"]').disabled = !ready || busy;
+      this.root.querySelector('[data-editor-action="reload-shared"]').disabled = !ready || !this.account.user || this.session.sharedLoading;
+      this.root.querySelector('[data-editor-action="more-shared"]').hidden = !this.session?.sharedMore;
+      this.root.querySelector('[data-editor-action="more-shared"]').disabled = !ready || this.session.sharedLoading;
+    }
+
+    async loadShared(session, more = false) {
+      if (!session) return;
+      if (!this.account.user) {
+        this.communityStatus.textContent = 'Sign in with Google to view or share community screenshots.';
+        return;
+      }
+      if (session.sharedLoading) return;
+      const revision = session.sharedRevision;
+      session.sharedLoading = true;
+      if (this.session === session && this.active) {
+        this.communityStatus.textContent = 'Loading community screenshots...';
+        this.updateControls();
+      }
+      try {
+        const page = await this.shared.listShared(session.puzzle.id, more ? session.sharedCursor : null);
+        if (revision !== session.sharedRevision) return;
+        if (!more) {
+          session.shared.clear();
+          for (const id of session.images.keys()) if (id.startsWith('shared:')) session.images.delete(id);
+        }
+        for (const image of page.images) session.shared.set(image.id, image);
+        session.sharedCursor = page.cursor;
+        session.sharedMore = page.hasMore;
+        if (this.session === session && this.active) {
+          this.communityStatus.textContent = `${session.shared.size} community screenshots${page.fromCache ? ' (cached; reconnect and reload for updates)' : ''}. Shared originals stay unchanged; duplicate to draw privately.`;
+          this.renderGallery();
+          if (this.imageId?.startsWith('shared:') && !session.shared.has(this.imageId.slice(7))) await this.selectImage('screenshot');
+        }
+      } catch (error) {
+        console.error('Community screenshots failed:', error);
+        if (this.session === session && this.active) this.communityStatus.textContent = `Community screenshots: ${error.message || String(error)}. Use Reload Community Screenshots to retry.`;
+      } finally {
+        session.sharedLoading = false;
+        if (this.session === session && this.active) this.updateControls();
+      }
+    }
+
+    confirmUpload() {
+      const dialog = document.getElementById('image-upload-dialog');
+      const share = dialog.querySelector('[name="share"]');
+      share.checked = false;
+      share.disabled = !this.account.user;
+      dialog.querySelector('[data-upload-guest]').hidden = Boolean(this.account.user);
+      dialog.returnValue = 'cancel';
+      return new Promise(resolve => {
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'upload' ? share.checked : null), { once: true });
+        dialog.showModal();
+      });
     }
 
     async operation(callback) {
@@ -447,13 +519,31 @@ const NotebookEditor = (() => {
 
     async importFiles(files) {
       const session = this.session;
-      if (session.state.images.length + files.length > NotebookData.maxImages) throw new Error('A puzzle gallery can contain at most 40 personal images.');
+      if (!files.length) return;
+      const shared = await this.confirmUpload();
+      if (shared === null) return;
+      if (!shared && session.state.images.length + files.length > NotebookData.maxImages) throw new Error('A puzzle gallery can contain at most 40 personal images.');
       for (const file of files) {
         if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) {
           throw new Error('Upload PNG, JPEG, or WebP files no larger than 20 MiB each.');
         }
         const url = URL.createObjectURL(file);
-        try { await this.addImage(session, await encodeImage(await loadImage(url)), file.name || 'Pasted image'); }
+        try {
+          const data = await encodeImage(await loadImage(url));
+          const name = file.name || 'Pasted image';
+          if (shared) {
+            const id = crypto.randomUUID();
+            await this.shared.shareImage(this.account.user.uid, session.puzzle.id, id, data, name);
+            session.sharedRevision++;
+            session.shared.set(id, { id, name: name.slice(0, 120), authorUid: this.account.user.uid, authorName: this.account.user.displayName });
+            session.images.set(`shared:${id}`, data);
+            if (this.session === session && this.active) {
+              this.renderGallery();
+              await this.selectImage(`shared:${id}`);
+              this.communityStatus.textContent = 'Uploaded screenshot shared with all signed-in users.';
+            }
+          } else await this.addImage(session, data, name);
+        }
         finally { URL.revokeObjectURL(url); }
       }
     }
@@ -467,6 +557,20 @@ const NotebookEditor = (() => {
     async remove() {
       const session = this.session;
       const id = this.imageId;
+      if (id?.startsWith('shared:')) {
+        const shared = session.shared.get(id.slice(7));
+        if (!shared || shared.authorUid !== this.account.user?.uid) throw new Error('Only the uploader can remove a community screenshot.');
+        if (!confirm('Remove this community screenshot for ALL users? Private copies already made by other users will remain.')) return;
+        await this.shared.deleteSharedImage(this.account.user.uid, session.puzzle.id, shared.id);
+        session.sharedRevision++;
+        session.shared.delete(shared.id);
+        session.images.delete(id);
+        if (this.session === session && this.active) {
+          this.renderGallery();
+          await this.selectImage('screenshot');
+        }
+        return;
+      }
       const image = session.state.images.find(image => image.id === id);
       if (!image || !confirm(`Remove "${image.name}" and its lines from your gallery?`)) return;
       this.sketch.finish();

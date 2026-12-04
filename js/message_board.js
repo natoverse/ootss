@@ -16,12 +16,12 @@ const MessageBoards = (() => {
     return result;
   }
 
-  function renderMessageText(message, revealed, reasons, onReveal, onHide) {
+  function renderMessageText(message, revealed, reasons, onReveal, onHide, currentUid) {
     const container = document.createElement('div');
     const body = document.createElement('p');
     body.className = 'message-text';
     container.append(body);
-    if (message.boardId === 'general') {
+    if (message.boardId === 'general' || (currentUid && message.authorUid === currentUid)) {
       body.textContent = message.text;
       return container;
     }
@@ -354,7 +354,7 @@ const MessageBoards = (() => {
         }
         const reasons = this.model.spoilers(message.boardId, this.getSettings());
         article.append(renderMessageText(message, this.revealed.get(message.id) || 0, reasons,
-          count => this.revealSentences(message.id, count), () => this.revealSentences(message.id, 0)));
+          count => this.revealSentences(message.id, count), () => this.revealSentences(message.id, 0), this.account.user?.uid));
         fragment.append(article);
       }
       if (!messages.length) {

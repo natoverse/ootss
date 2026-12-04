@@ -138,3 +138,75 @@ test('guest storage can recover after its initial IndexedDB open fails', async (
   assert.equal(await store.read('puzzle-a'), null);
   assert.equal(attempts, 2);
 });
+
+test('community screenshots use paginated metadata and lazy payloads, with atomic opt-in writes and owner deletion', async () => {
+  const { createNotebookClient } = await import('../js/notebook_client.mjs');
+  const user = { uid: 'owner', displayName: 'Google Name' };
+  const auth = { currentUser: user };
+  const writes = [];
+  const queries = [];
+  let commits = 0;
+  const records = Array.from({ length: 20 }, (_, index) => ({
+    id: `image-${index}`, data: () => ({ name: 'Updated puzzle', authorUid: 'owner', authorName: 'Google Name' }),
+  }));
+  const sdk = {
+    doc: (_, ...path) => path.join('/'), collection: (_, ...path) => path.join('/'),
+    query: (...args) => { queries.push(args); return args; },
+    documentId: () => '__name__', orderBy: field => ({ orderBy: field }), startAfter: cursor => ({ startAfter: cursor }), limit: limit => ({ limit }),
+    getDocs: async () => ({ docs: records, metadata: { fromCache: false } }),
+    getDoc: async path => { queries.push(path); return { exists: () => true, data: () => ({ dataUrl: 'data:image/webp;base64,AAAA', width: 10, height: 10 }) }; },
+    serverTimestamp: () => 'server-time',
+    writeBatch: () => ({
+      set: (path, data) => writes.push({ path, data }),
+      delete: path => writes.push({ deleted: path }),
+      async commit() { commits++; },
+    }),
+  };
+  const client = createNotebookClient({}, auth, sdk, Settings.decode);
+  const page = await client.listShared('a/b');
+  assert.equal(page.images.length, 20);
+  assert.equal(page.hasMore, true);
+  assert.equal(page.cursor, records.at(-1));
+  assert.deepEqual(queries[0], ['puzzleImages/a%2Fb/sharedImages', { orderBy: '__name__' }, { limit: 20 }]);
+  assert.equal(queries.length, 1, 'Listing metadata must not download image bytes');
+  await client.listShared('a/b', page.cursor);
+  assert.deepEqual(queries[1][2], { startAfter: page.cursor });
+  const image = await client.readSharedImage('a/b', 'id');
+  assert.equal(queries.at(-1), 'puzzleImages/a%2Fb/sharedImageData/id');
+  await client.shareImage('owner', 'a/b', 'id', image, 'Updated screenshot');
+  assert.equal(commits, 1);
+  assert.deepEqual(writes, [
+    { path: 'puzzleImages/a%2Fb/sharedImages/id', data: { name: 'Updated screenshot', authorUid: 'owner', authorName: 'Google Name', createdAt: 'server-time' } },
+    { path: 'puzzleImages/a%2Fb/sharedImageData/id', data: { ...image, authorUid: 'owner' } },
+  ]);
+  await client.deleteSharedImage('owner', 'a/b', 'id');
+  assert.equal(commits, 2);
+  assert.deepEqual(writes.slice(-2), [
+    { deleted: 'puzzleImages/a%2Fb/sharedImages/id' },
+    { deleted: 'puzzleImages/a%2Fb/sharedImageData/id' },
+  ]);
+  auth.currentUser = { uid: 'other' };
+  await assert.rejects(client.shareImage('owner', 'a/b', 'id', image, 'No'), /account changed/);
+  await assert.rejects(client.deleteSharedImage('owner', 'a/b', 'id'), /account changed/);
+  auth.currentUser = null;
+  await assert.rejects(client.listShared('a/b'), /Sign in/);
+  await assert.rejects(client.readSharedImage('a/b', 'id'), /Sign in/);
+});
+
+test('a late community listing cannot discard a screenshot shared while the listing was loading', async () => {
+  const { Editor } = require('../js/notebook_editor.js');
+  let respond;
+  const session = { puzzle: { id: 'puzzle' }, shared: new Map(), images: new Map(), sharedRevision: 0 };
+  const editor = {
+    session, active: true, account: { user: { uid: 'owner' } }, communityStatus: {},
+    shared: { listShared: () => new Promise(resolve => { respond = resolve; }) },
+    updateControls() {}, renderGallery() { assert.fail('A stale listing must not replace the displayed gallery'); },
+  };
+  const loading = Editor.prototype.loadShared.call(editor, session);
+  session.sharedRevision++;
+  session.shared.set('new', { id: 'new', name: 'New upload' });
+  respond({ images: [], cursor: null, hasMore: false, fromCache: false });
+  await loading;
+  assert.equal(session.shared.has('new'), true);
+  assert.equal(session.sharedLoading, false);
+});

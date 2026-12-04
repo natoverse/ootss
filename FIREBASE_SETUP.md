@@ -111,7 +111,8 @@ All users who can sign in are allowed to participate; there is no invitation lis
 5. Verify that cell-specific messages start behind spoiler bars, even for solved
    puzzles. **Reveal First Sentence** and **Reveal Next Sentence** uncover one
    sentence per click; **Hide Spoiler** hides the whole message again. General
-   Chat stays visible. Closing or switching discussions resets revealed hints.
+   Chat and the signed-in user's own messages stay visible. Authorship is checked
+   by UID, not display name. Closing or switching discussions resets revealed hints.
 
 The app atomically creates an append-only message at
 `/boards/{cellAddress}/boardMessages/{messageId}` and updates that board's
@@ -150,6 +151,15 @@ Solving, unchecking, importing, or resetting progress updates the shared list
 atomically with the private save. Solver lists update while a popup is open.
 This uses Firestore's default array index; no composite index is needed.
 
+## Puzzle title spoilers
+
+Puzzle titles do not appear on map markers, tooltips, hover previews, or search
+result labels. Popup, notebook, and editor titles start hidden; the adjacent eye
+button reveals or hides each puzzle's title. `revealedPuzzleTitles` in the active
+settings save remembers that choice across these views and page reloads, using
+the canonical puzzle ID so alternate entrances share it. Google-account settings
+sync the choice to the cloud; guest choices remain browser-local.
+
 ## Private puzzle notebooks
 
 Publish the current `firestore.rules` before deploying notebooks. Notes, gallery
@@ -163,7 +173,7 @@ Images are resized to at most 2048 pixels per side and compressed to at most
 600 KiB before base64 encoding. Each puzzle allows 40 personal images and 20,000
 note characters. Lines are saved separately from image bytes; duplicating an
 image flattens its current lines into a new image. Only the selected personal
-image is downloaded when needed. The bundled screenshot is never uploaded.
+image is downloaded when needed. The bundled screenshot stays unchanged.
 
 Apply the single-field indexing exemptions in `firestore.indexes.json`: disable
 indexes for the `values` map in collection group `notebooks` and for `dataUrl`
@@ -181,6 +191,31 @@ project-wide quotas, not unlimited free image hosting; check
 [Firestore quotas](https://firebase.google.com/docs/firestore/quotas) and usage
 before increasing gallery limits. Notebook errors retain drafts and offer retry;
 keep the page open until saves finish. Sign-out waits for pending saves.
+
+### Opt-in community screenshots
+
+Each upload or paste shows a confirmation dialog with sharing **unchecked**.
+Keeping it unchecked saves privately as before. Signed-in players can explicitly
+share uploaded screenshots with all other signed-in users, for example when a
+game update has changed a puzzle. Existing private uploads, notes, drawing lines,
+and duplicated solution images are never automatically shared. Guests can upload
+only browser-local images; they must sign in to share or view community images.
+
+The editor lists community screenshots alongside personal images, showing the
+uploader's Google display name on hover. Metadata is loaded in pages of 20 from
+`/puzzleImages/{encodedPuzzleId}/sharedImages/{imageId}`. Image bytes are loaded
+only when selected from the paired `sharedImageData/{imageId}` document.
+Creation and deletion are atomic. Rules reject impersonation, oversized payloads,
+unpaired writes, edits to shared originals, and deletion by anyone but the
+uploader. Shared originals are read-only; duplicate one to draw on a private copy.
+Removing a shared upload removes it for everyone but preserves existing private
+copies. Use **Reload Community Screenshots** to fetch updates.
+
+Publish the updated `firestore.rules` and add the `sharedImageData.dataUrl`
+single-field indexing exemption in `firestore.indexes.json` before deploying
+this feature. The existing private notebook and image exemptions remain. No new
+composite index, Storage bucket, credentials, or billing upgrade is needed.
+Community images use the same project's shared free quotas described above.
 
 ## Optional: Google Cloud Console API checks
 
