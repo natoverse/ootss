@@ -2122,18 +2122,22 @@ function puzzleDetails(feature, context = 'map') {
 
 
   let content = `${header}${image}${subtitle}${footer}`;
+  const cellAddress = GridCoordinates.address(config[getBaseLayer(feature)], marker.getLatLng());
+  const discussButton = cellAddress && puzzleProgress.objects.has(cellAddress)
+    ? `<button type="button" onclick="puzzleNotebook.discuss('${cellAddress}')">Discuss</button>`
+    : '';
 
   if (o.type=='Level_Entry') {
     let cid = baseName(o.name);
     content = content
     + `<div class="puzzle-progress-actions"><label><input type="checkbox" class="level-solved" data-puzzle-flag="markedItems" data-puzzle-id="${cid}" onchange="setPuzzleFlag('${cid}', 'markedItems', this.checked)"${settings.markedItems[cid] === true ? ' checked' : ''}> Solved</label>`
     + `<label><input type="checkbox" class="level-working" data-puzzle-flag="workingItems" data-puzzle-id="${cid}" onchange="setPuzzleFlag('${cid}', 'workingItems', this.checked)"${settings.workingItems?.[cid] === true ? ' checked' : ''}> Working</label>`
-    + `<button type="button" onclick="puzzleNotebook.edit('${cid}')">Open Editor</button></div>`;
+    + `<span class="puzzle-action-buttons"><button type="button" onclick="puzzleNotebook.edit('${cid}')">Open Editor</button>${discussButton}</span></div>`;
     if (context !== 'notebook') content += '<div class="puzzle-solvers" aria-label="Puzzle solvers"></div>';
+  } else if (discussButton) {
+    content += `<p>${discussButton}</p>`;
   }
 
-  const cellAddress = GridCoordinates.address(config[getBaseLayer(feature)], marker.getLatLng());
-  if (cellAddress && puzzleProgress.objects.has(cellAddress)) content += `<p><button type="button" onclick="puzzleNotebook.discuss('${cellAddress}')">Discuss This Cell</button></p>`;
   return content;
 }
 

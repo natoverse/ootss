@@ -55,6 +55,7 @@ body[data-workspace-view="notebook"] .map-dock, body[data-workspace-view="editor
 .notebook-pagination { justify-content: center; margin-top: 20px; }
 .puzzle-progress-actions { margin: 12px 0; }
 .puzzle-progress-actions label { display: inline-flex; gap: 4px; align-items: center; }
+.puzzle-action-buttons { display: inline-flex; gap: 8px; white-space: nowrap; }
 .puzzle-title { display: inline; overflow-wrap: anywhere; }
 .puzzle-title-hidden { display: inline-block; border-radius: 3px; padding: 0 5px; background: #334155; color: transparent; user-select: none; }
 .puzzle-title-toggle { padding: 3px 7px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f0f4f8; color: #243247; cursor: pointer; font-size: 14px; vertical-align: middle; }
