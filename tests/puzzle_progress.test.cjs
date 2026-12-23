@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { Index } = require('../js/puzzle_progress.js');
+const { Index, setPuzzleSolved } = require('../js/puzzle_progress.js');
 
 const conf = { corner: [-24, -2], size: [190, 156], grid: [19, 13], addressPrefix: 'O', addressOrigin: [5, 5] };
 const feature = (name, x, y, layer = 'overworld', type = 'Level_Entry') => ({
@@ -17,10 +17,23 @@ const progress = new Index({
   completionId: name => name.split('@')[0],
 });
 
+test('solving a puzzle reveals its title and clears Working without changing other puzzles', () => {
+  const settings = { workingItems: { First: true, Second: true } };
+  setPuzzleSolved(settings, 'First', true);
+  assert.deepEqual(settings.markedItems, { First: true });
+  assert.deepEqual(settings.revealedPuzzleTitles, { First: true });
+  assert.deepEqual(settings.workingItems, { Second: true });
+
+  setPuzzleSolved(settings, 'First', false);
+  assert.deepEqual(settings.markedItems, {});
+  assert.deepEqual(settings.revealedPuzzleTitles, { First: true });
+  assert.deepEqual(settings.workingItems, { Second: true });
+});
+
 test('a partial screen checks all puzzles; undoing one leaves the others solved', () => {
   const marked = { First: true, Neighbor: true };
   assert.deepEqual(progress.screenState('O+00+00', marked), { count: 2, solved: 1, checked: false, indeterminate: true });
-  progress.setScreenSolved('O+00+00', marked, true);
+  progress.setScreenSolved('O+00+00', { markedItems: marked }, true);
   assert.deepEqual(marked, { First: true, Second: true, Neighbor: true });
   assert.deepEqual(progress.screenState('O+00+00', marked), { count: 2, solved: 2, checked: true, indeterminate: false });
   delete marked.Second;
@@ -30,19 +43,24 @@ test('a partial screen checks all puzzles; undoing one leaves the others solved'
 
 test('clearing a screen affects only its puzzles, not neighboring screens, layers or objects', () => {
   const marked = { First: true, Second: true, Neighbor: true, Sky: true, Freezer: true };
-  progress.setScreenSolved('O+00+00', marked, false);
+  progress.setScreenSolved('O+00+00', { markedItems: marked }, false);
   assert.deepEqual(marked, { Neighbor: true, Sky: true, Freezer: true });
   assert.deepEqual(progress.screenState('O+00+00', marked), { count: 2, solved: 0, checked: false, indeterminate: false });
   assert.deepEqual(progress.screenState('OH+00+00', marked), { count: 1, solved: 1, checked: true, indeterminate: false });
   assert.deepEqual(progress.screenState('O+03+03', marked), { count: 0, solved: 0, checked: false, indeterminate: false });
-  assert.throws(() => progress.setScreenSolved('O+03+03', marked, true), /no puzzles/);
+  assert.throws(() => progress.setScreenSolved('O+03+03', { markedItems: marked }, true), /no puzzles/);
 });
 
-test('bulk completion persists in the existing markedItems JSON without another aggregate flag', () => {
-  const settings = { markedItems: {}, fogOfWar: true, revealedScreens: { 'O+00+00': true } };
-  progress.setScreenSolved('O+00+00', settings.markedItems, true);
+test('bulk completion persists solved and revealed titles and clears Working for that screen', () => {
+  const settings = {
+    markedItems: {}, workingItems: { First: true, Second: true, Neighbor: true },
+    fogOfWar: true, revealedScreens: { 'O+00+00': true },
+  };
+  progress.setScreenSolved('O+00+00', settings, true);
   const restored = JSON.parse(JSON.stringify(settings));
   assert.deepEqual(progress.screenState('O+00+00', restored.markedItems), { count: 2, solved: 2, checked: true, indeterminate: false });
+  assert.deepEqual(restored.revealedPuzzleTitles, { First: true, Second: true });
+  assert.deepEqual(restored.workingItems, { Neighbor: true });
   assert.equal(restored.fogOfWar, true);
   assert.deepEqual(restored.revealedScreens, { 'O+00+00': true });
 });
@@ -53,7 +71,7 @@ test('unsolved highlights exclude fog-covered cells and other map layers', () =>
   settings.fogOfWar = false;
   assert.deepEqual(progress.unsolvedCells(conf, settings).map(cell => cell.address), ['O+00+00LG', 'O+01+00AG']);
   settings.fogOfWar = true;
-  progress.setScreenSolved('O+00+00', settings.markedItems, true);
+  progress.setScreenSolved('O+00+00', settings, true);
   assert.deepEqual(progress.unsolvedCells(conf, settings), []);
   delete settings.markedItems.Second;
   assert.deepEqual(progress.unsolvedCells(conf, settings).map(cell => cell.address), ['O+00+00LG']);

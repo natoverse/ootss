@@ -1143,7 +1143,7 @@ function pickAndLoadSave() {
       settings.markedItems = {};
 
       for (const level of solved) {
-        settings.markedItems[baseName(level.name)] = true;
+        PuzzleProgress.setPuzzleSolved(settings, baseName(level.name), true);
       }
 
       markItems();
@@ -1910,21 +1910,18 @@ function markItems() {
 }
 
 function toggleFound(id) {
-  if (settings.markedItems[id]==true) {
-    delete settings.markedItems[id];
-  } else {
-    settings.markedItems[id]=true;
-  }
-
-  markItems();
-  saveSettings();
+  setPuzzleFlag(id, 'markedItems', settings.markedItems[id] !== true);
 }
 
 function setPuzzleFlag(id, flag, checked) {
   if (!['markedItems', 'workingItems'].includes(flag) || typeof checked !== 'boolean') throw new Error('Invalid puzzle progress change.');
-  settings[flag] ??= {};
-  if (checked) settings[flag][id] = true;
-  else delete settings[flag][id];
+  if (flag === 'markedItems') {
+    PuzzleProgress.setPuzzleSolved(settings, id, checked);
+  } else {
+    settings.workingItems ??= {};
+    if (checked) settings.workingItems[id] = true;
+    else delete settings.workingItems[id];
+  }
   markItems();
   saveSettings();
 }
@@ -2447,7 +2444,7 @@ function updateFog() {
         screenSolveInputs.set(address, solveInput);
         updateScreenCompletion();
         solveInput.addEventListener('change', () => {
-          puzzleProgress.setScreenSolved(address, settings.markedItems, solveInput.checked);
+          puzzleProgress.setScreenSolved(address, settings, solveInput.checked);
           markItems();
           saveSettings();
         });

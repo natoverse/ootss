@@ -3,6 +3,18 @@ const PuzzleProgress = (() => {
   const fog = typeof module === 'undefined' ? FogOfWar : require('./fog_of_war.js');
   const objectTypes = new Set(['Level_Entry', 'Freezer', 'Teleporter', 'Marker', 'Voice_Log', 'Treasure', 'Sign']);
 
+  function setPuzzleSolved(settings, id, solved) {
+    settings.markedItems ??= {};
+    if (solved) {
+      settings.markedItems[id] = true;
+      settings.revealedPuzzleTitles ??= {};
+      settings.revealedPuzzleTitles[id] = true;
+      if (settings.workingItems) delete settings.workingItems[id];
+    } else {
+      delete settings.markedItems[id];
+    }
+  }
+
   class Index {
     constructor({ configs, features, layerForFeature, completionId }) {
       this.cells = new Map();
@@ -65,17 +77,14 @@ const PuzzleProgress = (() => {
       return result;
     }
 
-    setScreenSolved(screen, markedItems, solved) {
+    setScreenSolved(screen, settings, solved) {
       const ids = this.screens.get(screen);
       if (!ids?.size) throw new Error('This screen has no puzzles to mark.');
-      for (const id of ids) {
-        if (solved) markedItems[id] = true;
-        else delete markedItems[id];
-      }
+      for (const id of ids) setPuzzleSolved(settings, id, solved);
     }
   }
 
-  return { Index };
+  return { Index, setPuzzleSolved };
 })();
 
 if (typeof module !== 'undefined') module.exports = PuzzleProgress;
