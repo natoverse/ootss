@@ -2088,7 +2088,7 @@ function puzzleDetails(feature, context = 'map') {
     return html;
   }
 
-  let footer = getSolutionWrapper(o);
+  let footer = o.type !== 'Level_Entry' || context === 'editor' ? getSolutionWrapper(o) : '';
   
   function getSubtitleWrapper(feature, className = 'subtitle-wrapper') {
     let html = `<div class="${className}">`;
@@ -2112,7 +2112,7 @@ function puzzleDetails(feature, context = 'map') {
     footer += getSubtitleWrapper(feature, 'audiolog-wrapper');
   }
 
-  if (o.type == 'Level_Entry') {
+  if (o.type == 'Level_Entry' && context === 'editor') {
     footer += getSubtitleWrapper(feature);
   }
 
