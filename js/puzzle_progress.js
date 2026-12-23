@@ -20,19 +20,22 @@ const PuzzleProgress = (() => {
       this.cells = new Map();
       this.screens = new Map();
       this.objects = new Set();
+      this.puzzleIds = new Set();
       const teleportTargets = new Set(features.filter(feature => feature.properties.type === 'Teleporter' && feature.properties.target_id)
         .map(feature => String(feature.properties.target_id)));
       for (const feature of features) {
         if (!objectTypes.has(feature.properties.type)) continue;
         if (feature.properties.type === 'Marker' && !teleportTargets.has(String(feature.properties.id))) continue;
+        const isPuzzle = feature.properties.type === 'Level_Entry';
+        const id = isPuzzle ? completionId(feature.properties.name) : null;
+        if (isPuzzle) this.puzzleIds.add(id);
         const conf = configs[layerForFeature(feature)];
         const [lng, lat] = feature.geometry.coordinates;
         const address = coordinates.address(conf, { lat, lng });
         if (!address) continue;
         this.objects.add(address);
-        if (feature.properties.type !== 'Level_Entry') continue;
+        if (!isPuzzle) continue;
         const screen = address.slice(0, -2);
-        const id = completionId(feature.properties.name);
         for (const [index, key] of [[this.cells, address], [this.screens, screen]]) {
           if (!index.has(key)) index.set(key, new Set());
           index.get(key).add(id);
@@ -63,6 +66,14 @@ const PuzzleProgress = (() => {
         count: ids.size,
         solved: [...ids].filter(id => settings.markedItems?.[id] === true).length,
       };
+    }
+
+    totalSolved(markedItems) {
+      let solved = 0;
+      for (const id of this.puzzleIds) {
+        if (markedItems[id] === true) solved++;
+      }
+      return solved;
     }
 
     unsolvedCells(conf, settings) {

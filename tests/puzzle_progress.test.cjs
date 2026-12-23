@@ -99,6 +99,14 @@ test('visible progress follows revealed screens, completion and the selected map
   assert.deepEqual(progress.visibleState(conf, settings), { count: 0, solved: 0 });
 });
 
+test('total solved includes hidden screens and other layers without counting aliases or non-puzzles', () => {
+  const settings = { fogOfWar: true, revealedScreens: {}, markedItems: { First: true, Second: false, Neighbor: true, Sky: true, Freezer: true } };
+  assert.equal(progress.visibleState(conf, settings).solved, 0);
+  assert.equal(progress.totalSolved(settings.markedItems), 3);
+  delete settings.markedItems.Sky;
+  assert.equal(progress.totalSolved(settings.markedItems), 2);
+});
+
 test('visible progress counts a puzzle once even when aliases span multiple screens', () => {
   const aliases = new Index({
     configs: { overworld: conf },

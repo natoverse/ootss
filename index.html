@@ -2344,8 +2344,9 @@ function addGridAddressControl() {
       const address = GridCoordinates.address(conf, location);
       this._address.textContent = address || 'Outside map';
       const visible = puzzleProgress.visibleState(conf, settings);
-      this._visibleProgress.textContent = `${visible.solved}/${visible.count}`;
-      const visibleSummary = `${visible.solved} of ${visible.count} puzzles solved across ${settings.fogOfWar ? 'revealed' : 'all'} screens on ${formatLayerName(baseLayerName)}`;
+      const totalSolved = puzzleProgress.totalSolved(settings.markedItems);
+      this._visibleProgress.textContent = `${visible.solved}/${visible.count} (${totalSolved})`;
+      const visibleSummary = `${visible.solved} of ${visible.count} puzzles solved across ${settings.fogOfWar ? 'revealed' : 'all'} screens on ${formatLayerName(baseLayerName)}; ${totalSolved} solved across all levels`;
       this._visibleProgress.title = visibleSummary;
       if (address) {
         const screen = address.slice(0, -2);
