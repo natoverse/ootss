@@ -59,7 +59,7 @@
   float: none;
   box-sizing: border-box;
   width: 100%;
-  padding: 12px;
+  padding: 8px;
   border: 1px solid rgba(255, 255, 255, .7);
   border-radius: 16px;
   background: rgba(255, 255, 255, .97);
@@ -93,19 +93,18 @@
 .map-controls button:disabled { color: #8794a6; cursor: default; }
 .map-controls summary { list-style: none; }
 .map-controls summary::-webkit-details-marker { display: none; }
-.map-controls details[open] > summary { color: #1d4ed8; background: #e6efff; }
+.map-controls details[open] > summary, .map-controls #map-search-toggle[aria-expanded="true"] { color: #1d4ed8; background: #e6efff; }
 
-.map-controls-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.map-controls-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 #map-address { flex: 1 1 auto; min-width: 0; }
 .map-controls-header > :not(#map-address) { flex-shrink: 0; }
-.map-controls #map-controls-close { min-width: 36px; min-height: 36px; padding: 7px 9px; }
-.map-controls .repo-link { min-width: 36px; min-height: 36px; padding: 7px 9px; }
+.map-controls-header > :is(button, .repo-link) { min-width: 36px; min-height: 36px; padding: 7px 9px; }
 .map-controls .repo-link img { display: block; width: 18px; height: 18px; }
 
 .map-controls .leaflet-control { float: none; clear: none; margin: 0; z-index: auto; }
 
-.map-actions { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-.map-actions summary, .map-actions > button { flex-direction: column; gap: 4px; width: 100%; min-height: 56px; padding: 8px 5px; font-size: 12px; }
+.map-actions { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.map-actions summary, .map-actions > button { flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: 4px 1px; font-size: 12px; }
 .map-menu-panel {
   position: absolute;
   top: calc(100% + 8px);
@@ -141,7 +140,8 @@
 .map-controls .fog-bulk-actions { position: sticky; bottom: -12px; padding: 10px 0 0; background: #fff; border-color: #e5ebf2; }
 .map-controls .fog-bulk-actions button { flex: 1; font-size: 12px; }
 
-.map-controls .leaflet-control-search { position: relative; width: 100%; border: 0; border-radius: 10px; background: #f0f4f8; color: inherit; }
+#map-search-panel { padding: 8px; }
+.map-controls .leaflet-control-search { position: relative; width: 100%; border: 0; color: inherit; }
 .map-controls .leaflet-control-search input.search-input {
   display: block;
   float: none;
@@ -152,7 +152,7 @@
   padding: 10px 40px;
   border: 1px solid #dce4ee;
   border-radius: 10px;
-  background: transparent;
+  background: #f0f4f8;
   color: #243247;
   font: inherit;
 }
@@ -173,17 +173,14 @@
 .map-controls .leaflet-control-search .search-cancel { left: auto; right: 4px; }
 .map-controls .leaflet-control-search .search-cancel svg { width: 16px; height: 16px; }
 .map-controls .leaflet-control-search .search-tooltip {
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 40;
+  position: static;
+  float: none;
   width: 100%;
   max-height: min(44vh, 320px);
-  margin: 0;
-  padding: 5px;
-  border: 1px solid #dce4ee;
-  border-radius: 10px;
+  margin: 6px 0 0;
+  padding: 0;
   background: #fff;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, .2);
+  box-shadow: none;
 }
 .map-controls .leaflet-control-search .search-tip { margin: 0; padding: 10px; background: #fff; color: #243247; white-space: normal; }
 .map-controls .leaflet-control-search .search-tip:hover, .map-controls .leaflet-control-search .search-tip-select { background: #e6efff; }
@@ -193,8 +190,8 @@
 .map-controls .account-control {
   position: static;
   max-width: none;
-  margin-top: 10px;
-  padding: 10px 0 0;
+  margin-top: 6px;
+  padding: 4px 0 0;
   border-top: 1px solid #e5ebf2;
   border-radius: 0;
   background: transparent;
@@ -299,14 +296,12 @@
 .message-chit:focus-visible { background: #f59e0b; }
 
 @media (max-width: 360px) {
-  .map-controls { padding: 10px; }
-  .map-actions summary, .map-actions > button { padding: 8px 1px; font-size: 11px; }
+  .map-actions summary, .map-actions > button { font-size: 11px; }
   .board-message header { flex-wrap: wrap; }
 }
 @media (pointer: coarse) {
-  .map-controls .repo-link, .map-controls .account-control button { min-height: 40px; }
-  .map-controls .repo-link { min-width: 40px; }
-  .map-controls #map-controls-close { min-width: 40px; min-height: 40px; }
+  .map-controls-header > :is(button, .repo-link) { min-width: 40px; min-height: 40px; }
+  .map-controls .account-control button { min-height: 40px; }
   .map-controls .leaflet-control-search input.search-input { font-size: 16px; }
   .map-controls .leaflet-control-layers label { min-height: 44px; }
   .message-panel button { min-height: 40px; }

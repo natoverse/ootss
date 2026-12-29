@@ -836,6 +836,7 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
   <symbol id="ui-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z M3 12l9 5 9-5 M3 16l9 5 9-5"/></symbol>
   <symbol id="ui-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z M9 3v15 M15 6v15"/></symbol>
   <symbol id="ui-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="ui-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M12 12h.01"/></symbol>
   <symbol id="ui-close" viewBox="0 0 24 24"><path d="m6 6 12 12 M6 18 18 6"/></symbol>
   <symbol id="ui-messages" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4Z M7 8h10 M7 12h7"/></symbol>
 </svg>
@@ -858,7 +859,6 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
       <svg aria-hidden="true"><use href="#ui-close"/></svg>
     </button>
   </div>
-  <div id="map-search"></div>
   <div id="map-actions" class="map-actions" hidden>
     <details id="map-menu">
       <summary><svg aria-hidden="true"><use href="#ui-map"/></svg><span>Map</span></summary>
@@ -881,6 +881,13 @@ html, body, #map { width:100%; height: 100%; margin: 0; padding: 0; overflow: hi
         <button type="button" data-map-action="opacity">Show / Hide Completed Items</button>
       </div>
     </details>
+    <button id="map-search-toggle" type="button" aria-expanded="false" aria-controls="map-search-panel" title="Search locations and puzzles (Ctrl/Cmd+F)">
+      <svg aria-hidden="true"><use href="#ui-search"/></svg><span>Search</span>
+    </button>
+    <button id="map-recenter" type="button" aria-label="Re-center map" title="Re-center map to the default overview">
+      <svg aria-hidden="true"><use href="#ui-center"/></svg><span>Center</span>
+    </button>
+    <div id="map-search-panel" class="map-menu-panel" role="search" aria-label="Map search" hidden><div id="map-search"></div></div>
   </div>
   <p id="message-layer-status" class="message-error" role="status" hidden></p>
   <div id="account-control" class="account-control">
@@ -2475,8 +2482,6 @@ function setMapControlsOpen(open) {
     header.insertBefore(address, header.firstChild);
     header.insertBefore(messages, controls.querySelector('.repo-link'));
   } else {
-    controls.querySelectorAll('details').forEach(menu => { menu.open = false; });
-    controls.querySelector('.search-tooltip').style.display = 'none';
     compact.insertBefore(address, document.getElementById('map-controls-open'));
     compact.appendChild(messages);
   }
@@ -2487,19 +2492,46 @@ function setMapControlsOpen(open) {
   document.getElementById(open ? 'map-controls-close' : 'map-controls-open').focus();
 }
 
+const mapOverviewZoom = 0;
+
 function initializeMapControls(mapControl, layerControl, searchControl) {
   const controls = document.getElementById('map-controls');
   const menus = [...controls.querySelectorAll('details')];
   const closeMenus = () => menus.forEach(menu => { menu.open = false; });
+  const searchPanel = document.getElementById('map-search-panel');
+  const searchToggle = document.getElementById('map-search-toggle');
+  const input = searchPanel.querySelector('input.search-input');
+  const setSearchVisible = visible => {
+    searchPanel.hidden = !visible;
+    searchToggle.setAttribute('aria-expanded', String(visible));
+  };
+  const closeSearch = (restoreFocus = false) => {
+    if (searchPanel.hidden) return;
+    setSearchVisible(false);
+    searchControl.collapse();
+    if (restoreFocus) searchToggle.focus();
+  };
+  const openSearch = () => {
+    if (controls.hidden) setMapControlsOpen(true);
+    closeMenus();
+    setSearchVisible(true);
+    input.focus();
+  };
+  const closeOverlays = () => {
+    closeMenus();
+    closeSearch();
+  };
   const closeButton = document.getElementById('map-controls-close');
   const compact = document.getElementById('map-controls-compact');
   closeButton.disabled = false;
-  closeButton.addEventListener('click', () => setMapControlsOpen(false));
+  closeButton.addEventListener('click', () => {
+    closeOverlays();
+    setMapControlsOpen(false);
+  });
   document.getElementById('map-controls-open').addEventListener('click', () => setMapControlsOpen(true));
   compact.addEventListener('keydown', event => {
     if (event.code === 'KeyF' && (event.ctrlKey || event.metaKey)) {
-      setMapControlsOpen(true);
-      searchControl.expand(true);
+      openSearch();
       event.preventDefault();
     }
     event.stopPropagation();
@@ -2518,19 +2550,32 @@ function initializeMapControls(mapControl, layerControl, searchControl) {
     button.innerHTML = `<svg aria-hidden="true"><use href="#ui-${icon}"/></svg>`;
     button.setAttribute('aria-label', label);
   }
-  const input = controls.querySelector('input.search-input');
   input.setAttribute('aria-label', 'Search locations and puzzles');
   input.setAttribute('role', 'searchbox');
   controls.querySelector('label.search-input').textContent = 'Search locations and puzzles';
+  searchToggle.addEventListener('click', () => {
+    if (searchPanel.hidden) openSearch();
+    else closeSearch(true);
+  });
+  searchControl.on('search:locationfound', () => closeSearch(true));
+  searchControl.on('search:collapsed', () => {
+    if (searchPanel.hidden) return;
+    setSearchVisible(false);
+    searchToggle.focus();
+  });
+  document.getElementById('map-recenter').addEventListener('click', () => {
+    closeOverlays();
+    map.closePopup();
+    map.setView(getCRS(baseLayerName).center, mapOverviewZoom, { animate: false });
+  });
   for (const menu of menus) {
     menu.addEventListener('toggle', () => {
       if (menu.open) {
         menus.filter(other => other !== menu).forEach(other => { other.open = false; });
-        controls.querySelector('.search-tooltip').style.display = 'none';
+        closeSearch();
       }
     });
   }
-  input.addEventListener('focus', closeMenus);
   const actions = {
     'load-settings': loadLocalData,
     'save-settings': saveLocalData,
@@ -2545,19 +2590,21 @@ function initializeMapControls(mapControl, layerControl, searchControl) {
       if (!['copy-path', 'opacity'].includes(button.dataset.mapAction)) closeMenus();
     });
   });
-  document.getElementById('messages-toggle').addEventListener('click', closeMenus);
-  document.getElementById('message-panel').addEventListener('pointerdown', closeMenus);
-  document.addEventListener('click', event => {
-    if (!controls.contains(event.target)) closeMenus();
+  document.getElementById('messages-toggle').addEventListener('click', closeOverlays);
+  document.addEventListener('pointerdown', event => {
+    if (!controls.contains(event.target)) closeOverlays();
   });
   controls.addEventListener('keydown', event => {
     if (event.code === 'KeyF' && (event.ctrlKey || event.metaKey)) {
-      searchControl.expand(true);
+      openSearch();
       event.preventDefault();
     } else if (event.key === 'Escape') {
       const openMenu = menus.find(menu => menu.open);
       closeMenus();
-      if (openMenu) {
+      if (!searchPanel.hidden) {
+        closeSearch(true);
+        event.preventDefault();
+      } else if (openMenu) {
         openMenu.querySelector('summary').focus();
         event.preventDefault();
       }
@@ -2566,6 +2613,7 @@ function initializeMapControls(mapControl, layerControl, searchControl) {
   }, true);
   L.DomEvent.disableClickPropagation(controls);
   L.DomEvent.disableScrollPropagation(controls);
+  return openSearch;
 }
 
 function resizeMessageChits() {
@@ -2741,7 +2789,7 @@ function drawMap() {
 
   map = L.map('map', {
     crs: crs.crs,
-    zoom: 0,
+    zoom: mapOverviewZoom,
     center: crs.center,
     zoomControl: false,
     maxZoom: 7,
@@ -2817,6 +2865,7 @@ function drawMap() {
 
 
   // markers
+  let openMapSearch;
   {
     counters = {};
 
@@ -3072,7 +3121,7 @@ function drawMap() {
       return q.every(t => words.some(w => w.includes(t)));
     }
       
-    searchControl = new L.Control.Search({
+    const searchControl = new L.Control.Search({
       container: 'map-search',
       position: 'topright',
       collapsed: false,
@@ -3081,8 +3130,10 @@ function drawMap() {
       sourceData: function (text, callResponse) {
         const q = tokenize(text);
         const out = {};
-        for (const r of index) {
-          if (match(r.tokens, q)) out[r.title] = r.latlng;
+        if (q.length) {
+          for (const r of index) {
+            if (match(r.tokens, q)) out[r.title] = r.latlng;
+          }
         }
         callResponse(out);
         return { abort() {} };
@@ -3103,7 +3154,7 @@ function drawMap() {
       focusMarkerByName(feature.properties.id);
     });
 
-    initializeMapControls(mapcontrol, layercontrol, searchControl);
+    openMapSearch = initializeMapControls(mapcontrol, layercontrol, searchControl);
     initializeMessages();
 
     map.on('zoom overlayadd', updateZoom);
@@ -3157,8 +3208,7 @@ function drawMap() {
 
     if (e.code=='KeyF') {
       if (e.ctrlKey || e.metaKey) {
-        setMapControlsOpen(true);
-        searchControl.expand(true);
+        openMapSearch();
         e.preventDefault();
       } else {
         //map.toggleFullscreen();
