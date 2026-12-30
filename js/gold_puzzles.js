@@ -1,5 +1,12 @@
 const GoldPuzzles = (() => {
   const disciplines = new Set(['HEROES', 'MIRRORS', 'PROMESST', 'SKIPPING']);
+  // Crossroads High sign requirements: https://sinkingstarwalkthrough.com/how-to-ascend/
+  const highGroups = new Map([
+    ['HEROES', { badge: 'H', label: 'Heroes', required: 12 }],
+    ['MIRRORS', { badge: 'M', label: 'Mirrors', required: 6 }],
+    ['PROMESST', { badge: 'B', label: 'Beamcasters', required: 10 }],
+    ['SKIPPING', { badge: 'S', label: 'Skipping Stones', required: 6 }],
+  ]);
 
   function pair(flags) {
     const values = [...new Set((flags || '').split('|'))]
@@ -12,6 +19,7 @@ const GoldPuzzles = (() => {
     constructor(features, completionId = name => name, layerForFeature = () => null) {
       this.groups = new Map();
       this.members = new Map();
+      this.highMembers = new Map();
       const golds = features.map(feature => feature.properties)
         .filter(properties => properties.type === 'Level_Entry' && properties.achievement?.startsWith('GOLD_'))
         .sort((a, b) => a.achievement.localeCompare(b.achievement));
@@ -23,6 +31,11 @@ const GoldPuzzles = (() => {
       });
       for (const feature of features) {
         const { properties } = feature;
+        const high = this.highGroupFor(properties);
+        if (high) {
+          if (!this.highMembers.has(high)) this.highMembers.set(high, new Set());
+          this.highMembers.get(high).add(completionId(properties.name));
+        }
         const group = this.groupFor(properties);
         if (group && !properties.achievement?.startsWith('GOLD_')) {
           const layers = this.members.get(group.number);
@@ -36,6 +49,20 @@ const GoldPuzzles = (() => {
     groupFor(properties) {
       if (properties.type !== 'Level_Entry' || properties.style !== 'SIXTEEN_POINTS') return null;
       return this.groups.get(pair(properties.tower_flags)) || null;
+    }
+
+    highGroupFor(properties) {
+      if (properties.type !== 'Level_Entry' || properties.style !== 'SIXTEEN_POINTS') return null;
+      const flags = (properties.tower_flags || '').split('|');
+      if (flags.length !== 2 || !flags.includes('UPSTAIRS')) return null;
+      return highGroups.get(flags.find(flag => flag !== 'UPSTAIRS')) || null;
+    }
+
+    highProgressFor(properties, markedItems) {
+      const group = this.highGroupFor(properties);
+      if (!group) return null;
+      const members = this.highMembers.get(group) || new Set();
+      return { ...group, solved: [...members].filter(id => markedItems[id] === true).length, total: members.size };
     }
 
     progressFor(properties, markedItems, layer) {

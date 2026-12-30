@@ -1326,10 +1326,11 @@ function getIconHTML(feature, size=48) {
 
   if (o.type === 'Level_Entry') {
     const gold = goldPuzzles.groupFor(o);
-    const number = gold ? `<text class="level-marker-gold-number" x="12" y="12">${gold.number}</text>` : '';
+    const badge = gold?.number ?? goldPuzzles.highGroupFor(o)?.badge;
+    const groupLabel = badge ? `<text class="level-marker-gold-number" x="12" y="12">${badge}</text>` : '';
     const progress = goldPuzzles.progressFor(o, settings.markedItems, getBaseLayer(feature));
     const counter = progress ? `<span class="level-marker-gold-progress" aria-label="${progress.solved} of ${progress.total} associated puzzles complete on this map layer">${progress.solved}/${progress.total}</span>` : '';
-    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${number}</svg>${counter}`;
+    return `<svg class="level-marker-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="${LevelMarkers.starPoints(o.style)}"/>${groupLabel}</svg>${counter}`;
   }
   return `<span class="icon-base icon-${size}" style="color:${bg}">${html}</span><div class="marker-label">${label}</div>`;
 }
@@ -1981,6 +1982,12 @@ function getTooltipTitle(marker) {
   return title;
 }
 
+function getAntipodeHighProgress(properties) {
+  if (!settings.activeLayers.gold_numbers) return '';
+  const progress = goldPuzzles.highProgressFor(properties, settings.markedItems);
+  return progress ? `Antipode High (${progress.label}): ${progress.solved} solved, ${progress.required} needed (${progress.total} available)` : '';
+}
+
 const getTooltip = function(marker) {
   let content = getTooltipTitle(marker);
   let name = marker.feature.properties.name;
@@ -1989,6 +1996,8 @@ const getTooltip = function(marker) {
   if (settings.activeLayers.gold_numbers && gold) {
     content += `<br>Gold ${marker.feature.properties.achievement?.startsWith('GOLD_') ? 'screen' : 'group'} ${gold.number}`;
   }
+  const high = getAntipodeHighProgress(marker.feature.properties);
+  if (high) content += `<br>${high}`;
 
   let moves = solutions[name];
   if (moves) {
@@ -2068,7 +2077,7 @@ function puzzleDetails(feature, context = 'map') {
     }
   }
 
-  let subtitle = [unlocked, region, teleports].filter(Boolean).join(' / ');
+  let subtitle = [unlocked, region, teleports, getAntipodeHighProgress(o)].filter(Boolean).join(' / ');
 
   function getSolutionWrapper(o) {
     let html = '<div class="solution-wrapper">';
@@ -3069,6 +3078,7 @@ function drawMap() {
     var overlaysWithCounts = Object.fromEntries(
       Object.entries(layers).map(([name, layer]) => {
         if (layer === gridLayer || layer === fogLayer || layer === messageChitLayer) return [formatLayerName(name), layer];
+        if (name === 'gold_numbers') return ['Gold Numbers / Antipode High', layer];
         const hasMarkers = layer.getLayers ? layer.getLayers().some(l => l instanceof L.Marker) : layer instanceof L.Marker;
         const count = layer.getLayers ? layer.getLayers().filter(l => l instanceof L.Marker).length : (layer instanceof L.Marker ? 1 : 0);
         return [`${formatLayerName(name)}${hasMarkers ? ' ('+count+')' : ''}`, layer];

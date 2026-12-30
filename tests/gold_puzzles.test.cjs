@@ -42,6 +42,42 @@ test('numbering is stable across input order and unrelated puzzles; ambiguous as
   assert.equal(index.groupFor({ type: 'Freezer', style: 'SIXTEEN_POINTS', tower_flags: 'HEROES|MIRRORS' }), null);
 });
 
+test('Antipode High progress counts unique upstairs stars of the same discipline', () => {
+  const hero = puzzle('alpha@one', 'UPSTAIRS|HEROES');
+  const mirrors = puzzle('mirror', 'MIRRORS|UPSTAIRS');
+  const lower = puzzle('lower', 'HEROES|MIRRORS|DOWNSTAIRS');
+  const mixed = puzzle('mixed', 'HEROES|PROMESST|UPSTAIRS');
+  const regular = puzzle('regular', 'HEROES|UPSTAIRS', undefined, null);
+  const index = new Index([
+    hero, puzzle('alpha@two', 'HEROES|UPSTAIRS'), puzzle('beta', 'HEROES|UPSTAIRS'),
+    mirrors, lower, mixed, regular, puzzle('surface', 'HEROES'),
+  ], name => name.split('@')[0]);
+  const marked = { alpha: true, lower: true, mixed: true, regular: true, surface: true };
+  assert.deepEqual(index.highProgressFor(hero.properties, marked),
+    { badge: 'H', label: 'Heroes', required: 12, solved: 1, total: 2 });
+  assert.deepEqual(index.highProgressFor(mirrors.properties, marked),
+    { badge: 'M', label: 'Mirrors', required: 6, solved: 0, total: 1 });
+  marked.beta = true;
+  assert.equal(index.highProgressFor(hero.properties, marked).solved, 2);
+  for (const { properties } of [lower, mixed, regular]) assert.equal(index.highProgressFor(properties, marked), null);
+});
+
+test('upstairs star icons show a discipline badge and the overlay reports progress toward the requirement', () => {
+  const beam = puzzle('beam', 'PROMESST|UPSTAIRS');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const source = html.slice(html.indexOf('function getIconHTML('), html.indexOf('\nlet baseIcon ='))
+    + html.slice(html.indexOf('function getAntipodeHighProgress('), html.indexOf('\nfunction youTubeId('));
+  const settings = { markedItems: { beam: true }, activeLayers: {} };
+  const { render, tooltip } = vm.runInNewContext(source + '\n({ render: getIconHTML, tooltip: getTooltip });', {
+    settings, LevelMarkers, goldPuzzles: new Index([beam]), getBaseLayer: () => 'overworld_high',
+    getTooltipTitle: () => 'Puzzle', solutions: {}, level_audio: {},
+  });
+  assert.match(render(beam), /<text class="level-marker-gold-number" x="12" y="12">B<\/text>/);
+  assert.equal(tooltip({ feature: beam }), 'Puzzle');
+  settings.activeLayers.gold_numbers = true;
+  assert.match(tooltip({ feature: beam }), /Antipode High \(Beamcasters\): 1 solved, 10 needed \(1 available\)/);
+});
+
 test('invalid or duplicate gold pair assignments fail explicitly', () => {
   assert.throws(() => new Index([puzzle('invalid', 'HEROES', 'GOLD_HM')]), /unique two-discipline/);
   assert.throws(() => new Index([
